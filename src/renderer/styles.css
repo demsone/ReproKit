@@ -1341,3 +1341,27 @@ select.segmented { display: none; }
 @media (prefers-reduced-motion: reduce) {
   .row-progress i { animation: none; left: 0; width: 100%; opacity: 0.6; }
 }
+
+/* ---------- Studio Toolbox effects ---------- */
+
+.control.colour { padding: 3px; }
+.control.colour input[type="color"] {
+  height: 26px;
+  padding: 0;
+  border-radius: 2px;
+  cursor: pointer;
+  appearance: auto;
+}
+.control.colour input[type="color"]::-webkit-color-swatch-wrapper { padding: 0; }
+.control.colour input[type="color"]::-webkit-color-swatch { border: 0; border-radius: 2px; }
+
+.result-card .effect-preview {
+  display: block;
+  width: 100%;
+  max-height: 220px;
+  margin: 4px 0;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: var(--sunken);
+  object-fit: contain;
+}

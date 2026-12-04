@@ -10,6 +10,11 @@ const ICON_PATHS = {
   metadata: '<path d="M2.75 2.75H10.25L17.25 9.75L9.75 17.25L2.75 10.25V2.75Z"/><path d="M6 6H8V8H6V6Z"/>',
   handoff: '<path d="M2.25 3.75H17.75V7H2.25V3.75Z"/><path d="M3.25 7V16.25H16.75V7"/><path d="M8 10.25H12"/>',
   washer: '<path d="M2.75 3.75H17.25V16.25H2.75V3.75Z"/><path d="M2.75 10.25C3.95 10.25 3.95 9 5.15 9C6.35 9 6.35 10.25 7.55 10.25C8.75 10.25 8.75 9 10 9C11.25 9 11.2 10.25 12.4 10.25C13.6 10.25 13.6 9 14.8 9C16 9 16 10.25 17.25 10.25"/><path d="M2.75 13.5C3.95 13.5 3.95 12.25 5.15 12.25C6.35 12.25 6.35 13.5 7.55 13.5C8.75 13.5 8.75 12.25 10 12.25C11.25 12.25 11.2 13.5 12.4 13.5C13.6 13.5 13.6 12.25 14.8 12.25C16 12.25 16 13.5 17.25 13.5"/>',
+  photocopy: '<path d="M2.75 8.25H17.25V14.25H2.75V8.25Z"/><path d="M5.25 8.25V3.75H14.75V8.25"/><path d="M5.25 14.25V16.75H14.75V14.25"/><path d="M5.25 11.25H14.75"/>',
+  halftone: '<circle cx="4.5" cy="4.5" r="1.75"/><circle cx="10" cy="4.5" r="1.25"/><circle cx="15.5" cy="4.5" r=".75"/><circle cx="4.5" cy="10" r="1.25"/><circle cx="10" cy="10" r=".75"/><circle cx="4.5" cy="15.5" r=".75"/><circle cx="10" cy="15.5" r=".4"/><circle cx="15.5" cy="10" r=".4"/>',
+  "paper-print": '<path d="M2.75 4.75H12.25V14.25H2.75V4.75Z"/><path d="M7.75 5.75H17.25V15.25H7.75" stroke-dasharray="2 1.5"/>',
+  dither: '<path d="M2.75 2.75H17.25V17.25H2.75V2.75Z"/><path d="M2.75 6.375H6.375V2.75M10 2.75V6.375H13.625V2.75M6.375 10H10V6.375M13.625 10H17.25M2.75 13.625H6.375V10M10 13.625H13.625V10M6.375 17.25V13.625H10V17.25M13.625 13.625H17.25"/>',
+  duotone: '<circle cx="10" cy="10" r="7.25"/><path d="M10 2.75A7.25 7.25 0 0 0 10 17.25Z" fill="currentColor"/>',
   plus: '<path d="M10 4V16M4 10H16"/>',
   close: '<path d="M5.5 5.5L14.5 14.5M14.5 5.5L5.5 14.5"/>',
   check: '<path d="M4 10.5L7.75 14.25L16 6"/>',
@@ -26,7 +31,7 @@ function icon(name) {
 
 const GROUPS = [
   { label: "Darkroom", tools: ["images", "washer", "contact", "metadata"] },
-  { label: "Design", tools: ["type", "palette"] },
+  { label: "Design", tools: ["photocopy", "halftone", "paper", "dither", "duotone", "type", "palette"] },
   { label: "Dev", tools: ["rename", "handoff"] }
 ];
 
@@ -38,6 +43,11 @@ const tools = [
   { id: "palette", code: "COL", icon: "palette", name: "Palette puller", title: "Extract colours from an image", kicker: "Colour sampling", accept: "images", action: "Pull palette", noun: "image", drop: "Drop one image to sample", hint: "One image at a time gives the cleanest swatches — copy-ready HEX, RGB and CSS variables.", chips: IMAGE_CHIPS },
   { id: "metadata", code: "EXF", icon: "metadata", name: "Metadata", title: "Inspect or write film-scan data", kicker: "EXIF and film notes", accept: "images", action: "Inspect images", noun: "image", drop: "Drop scans or exports", hint: "Read camera details, or write camera, lens, film, ISO and exposure into the files.", chips: ["JPG", "TIFF", "PNG", "HEIC"] },
   { id: "washer", code: "WSH", icon: "washer", name: "Washer", isNew: true, title: "Wash metadata out of images", kicker: "Inspect and strip hidden data", accept: "washer", action: "Wash files", noun: "file", perFile: true, drop: "Drop images to wash", hint: "Washer reads every hidden tag first. Nothing changes until you wash.", chips: ["JPG", "PNG", "HEIC", "TIFF", "WEBP"] },
+  { id: "photocopy", code: "XRX", icon: "photocopy", name: "Photocopy Hell", isNew: true, effect: true, title: "Run it through a tired copier", kicker: "Xerox and toner", accept: "art", action: "Make copies", noun: "image", perFile: true, drop: "Drop images to photocopy", hint: "Crushed blacks, toner specks, drum streaks and dark edges. More generations, more damage.", chips: ["JPG", "PNG", "TIFF", "SVG"] },
+  { id: "halftone", code: "HTN", icon: "halftone", name: "Halftone", isNew: true, effect: true, title: "Turn tones into dots", kicker: "Halftone screens", accept: "art", action: "Make halftone", noun: "image", perFile: true, drop: "Drop images to screen", hint: "One ink or CMYK, with dot, square or line screens. SVG output keeps every dot vector.", chips: ["JPG", "PNG", "TIFF", "SVG"] },
+  { id: "paper", code: "INK", icon: "paper-print", name: "Paper this", isNew: true, effect: true, title: "Print it in spot colour", kicker: "Riso, letterpress, screenprint", accept: "art", action: "Print it", noun: "image", perFile: true, drop: "Drop artwork or vectors", hint: "Splits the art into up to three inks, then prints them off-register with ink bleed and paper texture.", chips: ["SVG", "PNG", "JPG", "TIFF"] },
+  { id: "dither", code: "DTH", icon: "dither", name: "Dither", isNew: true, effect: true, title: "Dither to a tiny palette", kicker: "1-bit and retro palettes", accept: "art", action: "Dither", noun: "image", perFile: true, drop: "Drop images to dither", hint: "Atkinson, Floyd–Steinberg or ordered dithering into 1-bit or a small palette, with chunky pixels if you want them.", chips: ["JPG", "PNG", "TIFF", "SVG"] },
+  { id: "duotone", code: "DUO", icon: "duotone", name: "Duotone", isNew: true, effect: true, title: "Map an image to two inks", kicker: "Two-colour tone", accept: "art", action: "Make duotone", noun: "image", perFile: true, drop: "Drop images", hint: "Shadows take the dark ink and highlights the light one. Pick a pairing or set your own.", chips: ["JPG", "PNG", "TIFF", "SVG"] },
   { id: "type", code: "TYP", icon: "type", name: "Type cabinet", title: "Preview, inspect and convert fonts", kicker: "Typography", accept: "fonts", action: "Inspect fonts", noun: "font", drop: "Drop font files", hint: "Inspect names, weights and formats, preview a line, and convert TTF/OTF to WOFF.", chips: ["OTF", "TTF", "WOFF", "WOFF2"] },
   { id: "rename", code: "REN", icon: "renamer", name: "Batch renamer", title: "Clean production filenames", kicker: "Asset naming", accept: "all", action: "Rename files", noun: "file", drop: "Drop files to rename", hint: "Any file type. Use the Figma preset for exported frames and slices.", chips: ["ANY FILE"] },
   { id: "handoff", code: "ZIP", icon: "handoff", name: "Handoff pack", title: "Package a delivery folder", kicker: "Production handoff", accept: "all", action: "Create pack", noun: "file", drop: "Drop the delivery files", hint: "Images, fonts, PDFs, docs and assets are sorted into folders and zipped with a README.", chips: ["ANY FILE"] }
@@ -236,12 +246,14 @@ function fileKind(filePath) {
   if (["jpg", "jpeg", "png", "gif", "tif", "tiff", "bmp", "avif", "heic", "heif", "webp"].includes(ext)) return "images";
   if (["otf", "ttf", "woff", "woff2"].includes(ext)) return "fonts";
   if (ext === "json") return "json";
+  if (ext === "svg") return "svg";
   return "all";
 }
 
 function acceptedByTool(filePath, tool = activeTool()) {
   if (tool.accept === "all") return true;
   if (tool.accept === "washer") return WASHER_EXTENSIONS.has(extension(filePath));
+  if (tool.accept === "art") return ["images", "svg"].includes(fileKind(filePath));
   return fileKind(filePath) === tool.accept;
 }
 
@@ -407,8 +419,7 @@ function renderRail() {
             { class: `tool-button${id === state.activeTool ? " active" : ""}`, type: "button", "aria-current": id === state.activeTool ? "page" : null, onclick: () => switchTool(id) },
             h("span", { "data-icon": tool.icon, html: icon(tool.icon) }),
             h("span", { class: "tool-name" }, tool.name),
-            tool.isNew ? stamp("New", "brand") : null,
-            h("span", { class: "tool-code" }, tool.code)
+            tool.isNew ? stamp("New", "brand") : h("span", { class: "tool-code" }, tool.code)
           );
         })
       )
@@ -480,7 +491,7 @@ function renderDropStrip(tool) {
     el.stripText.replaceChildren(`${plural(state.files.length, "frame")} from`, h("span", { class: "mono" }, dirs.length === 1 ? tildify(dirs[0]) : `${dirs.length} folders`));
     el.addMoreButton.textContent = "Add frames…";
   } else {
-    const noun = tool.accept === "images" || tool.accept === "washer" ? "images" : tool.accept === "fonts" ? "fonts" : "files";
+    const noun = tool.accept === "images" || tool.accept === "washer" || tool.accept === "art" ? "images" : tool.accept === "fonts" ? "fonts" : "files";
     el.stripText.textContent = `Drop more ${noun} here, or`;
     el.addMoreButton.textContent = "Choose files…";
   }
@@ -1431,7 +1442,107 @@ async function runHandoff() {
   return { ok: state.files.length, failed: 0 };
 }
 
-const RUNNERS = { images: runImages, rename: runRename, palette: runPalette, type: runType, contact: runContact, metadata: runMetadata, handoff: runHandoff, washer: runWasher };
+/* ---------- Studio Toolbox effects ---------- */
+
+const num = (id) => Number($(id).value);
+
+const EFFECT_OPTIONS = {
+  photocopy: () => ({ generations: num("#copyGenerations"), contrast: num("#copyContrast"), toner: num("#copyToner"), skew: num("#copySkew"), paper: $("#copyPaper").value, streaks: $("#copyStreaks").checked, edges: $("#copyEdges").checked }),
+  halftone: () => ({ mode: $("#htMode").value, shape: $("#htShape").value, cell: num("#htCell"), angle: num("#htAngle"), ink: $("#htInk").value, paper: $("#htPaper").value, format: $("#htFormat").value }),
+  paper: () => ({ inks: [$("#inkOne").value, $("#inkTwo").value, $("#inkThree").value].filter((ink) => ink && ink !== "none"), screen: $("#paperScreen").value, paper: $("#paperStock").value, misregistration: num("#paperMisreg"), bleed: num("#paperBleed"), texture: num("#paperTexture"), grain: num("#paperGrain") }),
+  dither: () => ({ algorithm: $("#ditherAlgorithm").value, palette: $("#ditherPalette").value, pixel: num("#ditherPixel"), dark: $("#ditherDark").value, light: $("#ditherLight").value }),
+  duotone: () => ({ preset: $("#duoPreset").value === "custom" ? "" : $("#duoPreset").value, dark: $("#duoDark").value, light: $("#duoLight").value, contrast: num("#duoContrast") })
+};
+
+const PAPER_PRESETS = {
+  riso: { inkOne: "fluoro-pink", inkTwo: "blue", inkThree: "none", paperScreen: "grain", paperStock: "white", paperMisreg: 35, paperBleed: 15, paperTexture: 35, paperGrain: 30 },
+  "riso-three": { inkOne: "fluoro-pink", inkTwo: "blue", inkThree: "yellow", paperScreen: "grain", paperStock: "white", paperMisreg: 40, paperBleed: 15, paperTexture: 35, paperGrain: 30 },
+  letterpress: { inkOne: "black", inkTwo: "bright-red", inkThree: "none", paperScreen: "solid", paperStock: "cream", paperMisreg: 15, paperBleed: 60, paperTexture: 70, paperGrain: 15 },
+  screenprint: { inkOne: "black", inkTwo: "orange", inkThree: "teal", paperScreen: "solid", paperStock: "kraft", paperMisreg: 55, paperBleed: 30, paperTexture: 50, paperGrain: 10 },
+  newsprint: { inkOne: "black", inkTwo: "red", inkThree: "none", paperScreen: "dots", paperStock: "newsprint", paperMisreg: 25, paperBleed: 35, paperTexture: 60, paperGrain: 25 }
+};
+
+const DUO_PRESET_COLOURS = {
+  "ink-paper": ["#1d1d1b", "#efe9dc"],
+  "blue-pink": ["#1e2a78", "#ff7eb6"],
+  "red-cream": ["#7a1712", "#f6e4c6"],
+  "green-yellow": ["#0b3d2e", "#e8f27a"],
+  "purple-orange": ["#2e1442", "#ff9b54"],
+  cyanotype: ["#0b2a4a", "#e6eef2"]
+};
+
+function applyPaperPreset(name) {
+  const preset = PAPER_PRESETS[name];
+  if (!preset) return;
+  Object.entries(preset).forEach(([id, value]) => {
+    const node = $(`#${id}`);
+    if (!node) return;
+    node.value = value;
+    node.dispatchEvent(new Event(node.tagName === "SELECT" ? "change" : "input", { bubbles: true }));
+  });
+}
+
+function syncEffectControls() {
+  document.querySelectorAll("input.range[data-out]").forEach((range) => {
+    const out = $(`#${range.dataset.out}`);
+    if (out) out.textContent = `${range.value}${range.dataset.unit || ""}`;
+    range.style.setProperty("--fill", `${((range.value - range.min) / (range.max - range.min)) * 100}%`);
+  });
+  const custom = $("#ditherPalette")?.value === "custom";
+  if ($("#ditherCustom")) $("#ditherCustom").hidden = !custom;
+  const duo = DUO_PRESET_COLOURS[$("#duoPreset")?.value];
+  if (duo) {
+    $("#duoDark").value = duo[0];
+    $("#duoLight").value = duo[1];
+  }
+}
+
+async function runEffect() {
+  const tool = activeTool();
+  const options = EFFECT_OPTIONS[tool.id]();
+  const cards = [];
+  let ok = 0;
+  let failed = 0;
+  for (const filePath of state.files) {
+    state.fileStatuses.set(filePath, { status: "running" });
+    render();
+    const response = await window.reprokit.applyEffect({ effect: tool.id, files: [filePath], outputDir: state.outputDir, options });
+    state.outputDir = response.outputDir || state.outputDir;
+    (response.results || []).forEach((item) => {
+      state.fileStatuses.set(filePath, { status: item.ok ? "ok" : "bad", note: item.error || "" });
+      if (!item.ok) {
+        failed += 1;
+        cards.push(resultCard({ title: basename(filePath), tone: "bad", lines: [{ text: item.error, cls: "error" }] }));
+        return;
+      }
+      ok += 1;
+      const png = item.outputs.find((file) => file.endsWith(".png"));
+      const preview = png ? h("img", { class: "effect-preview", src: `${fileUrl(png)}?t=${Date.now()}`, alt: "", loading: "lazy" }) : null;
+      cards.push(
+        resultCard({
+          title: basename(item.outputPath),
+          tone: "ok",
+          lines: [
+            { text: `${item.width}×${item.height} · ${item.outputs.map((file) => extension(file).toUpperCase()).join(" + ")} · ${formatBytes(item.after)}`, cls: "strong" },
+            { text: `${basename(filePath)} · ${formatSeconds(item.ms)}`, cls: "data" }
+          ],
+          extra: preview,
+          revealPath: item.outputPath
+        })
+      );
+    });
+    if (!(response.results || []).length) {
+      failed += 1;
+      state.fileStatuses.set(filePath, { status: "bad", note: response.error || "Not an image" });
+    }
+    state.resultCards = [...cards];
+    render();
+  }
+  setStatusText(`${plural(ok, tool.noun)} done${failed ? ` · ${failed} failed` : ""}`);
+  return { ok, failed };
+}
+
+const RUNNERS = { images: runImages, rename: runRename, palette: runPalette, type: runType, contact: runContact, metadata: runMetadata, handoff: runHandoff, washer: runWasher, photocopy: runEffect, halftone: runEffect, paper: runEffect, dither: runEffect, duotone: runEffect };
 
 let tickTimer = null;
 
@@ -1600,6 +1711,11 @@ $("#copyBrewButton").addEventListener("click", (event) => {
 document.querySelector(".ticket-body").addEventListener("input", () => renderTicket());
 document.querySelector(".ticket-body").addEventListener("change", () => renderTicket());
 $("#imageQuality").addEventListener("input", syncRange);
+document.querySelectorAll("input.range[data-out]").forEach((range) => range.addEventListener("input", syncEffectControls));
+$("#paperPreset").addEventListener("change", (event) => applyPaperPreset(event.target.value));
+["#ditherPalette", "#duoPreset"].forEach((id) => $(id).addEventListener("change", syncEffectControls));
+["#duoDark", "#duoLight"].forEach((id) => $(id).addEventListener("input", () => { $("#duoPreset").value = "custom"; }));
+syncEffectControls();
 ["renamePrefix", "renameSuffix", "renameStart", "renamePadding", "renameFind", "renameReplace", "caseMode", "sequence", "spacesToHyphens", "figmaPreset"].forEach((id) => {
   $(`#${id}`).addEventListener("input", updateRenamePreview);
   $(`#${id}`).addEventListener("change", updateRenamePreview);

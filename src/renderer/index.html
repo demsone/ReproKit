@@ -258,6 +258,180 @@
             </div>
           </section>
 
+          <!-- Photocopy Hell -->
+          <section class="settings" data-settings="photocopy">
+            <div class="field">
+              <span class="label split">Generations <output id="copyGenerationsOut">3</output></span>
+              <input id="copyGenerations" class="range" type="range" min="1" max="8" value="3" data-out="copyGenerationsOut" data-unit="" />
+            </div>
+            <div class="field">
+              <span class="label split">Contrast <output id="copyContrastOut">60</output></span>
+              <input id="copyContrast" class="range" type="range" min="0" max="100" value="60" data-out="copyContrastOut" data-unit="" />
+            </div>
+            <div class="field">
+              <span class="label split">Toner mess <output id="copyTonerOut">40</output></span>
+              <input id="copyToner" class="range" type="range" min="0" max="100" value="40" data-out="copyTonerOut" data-unit="" />
+            </div>
+            <div class="field">
+              <span class="label split">Skew <output id="copySkewOut">1°</output></span>
+              <input id="copySkew" class="range" type="range" min="-6" max="6" value="1" data-out="copySkewOut" data-unit="°" />
+            </div>
+            <div class="field">
+              <span class="label">Paper</span>
+              <select id="copyPaper" class="segmented"><option value="white" selected>White</option><option value="grey">Grey</option><option value="warm">Warm</option><option value="pink">Pink</option><option value="yellow">Yellow</option></select>
+            </div>
+            <div class="checks">
+              <label class="check"><input id="copyStreaks" type="checkbox" checked /><span class="box"></span>Drum streaks</label>
+              <label class="check"><input id="copyEdges" type="checkbox" checked /><span class="box"></span>Dark edges</label>
+            </div>
+            <div class="note">
+              <strong>Photocopy Hell</strong>
+              <p>Each generation is another trip through the copier: blacks crush, greys drop out and the toner gets messier. Saved as PNG beside your other exports.</p>
+            </div>
+          </section>
+
+          <!-- Halftone -->
+          <section class="settings" data-settings="halftone">
+            <div class="field">
+              <span class="label">Inks</span>
+              <select id="htMode" class="segmented"><option value="mono" selected>One ink</option><option value="cmyk">CMYK</option></select>
+            </div>
+            <div class="field">
+              <span class="label">Screen</span>
+              <select id="htShape" class="segmented"><option value="dot" selected>Dot</option><option value="square">Square</option><option value="line">Line</option></select>
+            </div>
+            <div class="field">
+              <span class="label split">Cell size <output id="htCellOut">10 px</output></span>
+              <input id="htCell" class="range" type="range" min="3" max="60" value="10" data-out="htCellOut" data-unit=" px" />
+            </div>
+            <div class="field">
+              <span class="label split">Angle <output id="htAngleOut">45°</output></span>
+              <input id="htAngle" class="range" type="range" min="0" max="90" value="45" data-out="htAngleOut" data-unit="°" />
+            </div>
+            <div class="field-row">
+              <label class="field">
+                <span class="label">Ink</span>
+                <span class="control colour"><input id="htInk" type="color" value="#1a1a1a" /></span>
+              </label>
+              <label class="field">
+                <span class="label">Paper</span>
+                <span class="control colour"><input id="htPaper" type="color" value="#f4efe4" /></span>
+              </label>
+            </div>
+            <div class="field">
+              <span class="label">Export</span>
+              <select id="htFormat" class="segmented"><option value="png" selected>PNG</option><option value="svg">SVG</option><option value="both">Both</option></select>
+            </div>
+            <div class="note">
+              <strong>Halftone</strong>
+              <p>CMYK uses the classic screen angles (C 15°, M 75°, Y 0°, K 45°) and ignores the ink colour. SVG keeps every dot as a vector for print or laser work.</p>
+            </div>
+          </section>
+
+          <!-- Paper this -->
+          <section class="settings" data-settings="paper">
+            <label class="field">
+              <span class="label">Start from</span>
+              <span class="control select"><select id="paperPreset"><option value="">Choose a look…</option><option value="riso">Riso, two drums</option><option value="riso-three">Riso, three drums</option><option value="letterpress">Letterpress</option><option value="screenprint">Screenprint</option><option value="newsprint">Newsprint</option></select></span>
+            </label>
+            <label class="field">
+              <span class="label">Ink 1 (key)</span>
+              <span class="control select"><select id="inkOne"><option value="black">Black</option><option value="blue">Blue</option><option value="federal-blue">Federal blue</option><option value="teal">Teal</option><option value="green">Green</option><option value="fluoro-pink" selected>Fluoro pink</option><option value="bright-red">Bright red</option><option value="red">Red</option><option value="orange">Orange</option><option value="yellow">Yellow</option><option value="purple">Purple</option><option value="burgundy">Burgundy</option><option value="brown">Brown</option><option value="gold">Gold</option></select></span>
+            </label>
+            <label class="field">
+              <span class="label">Ink 2</span>
+              <span class="control select"><select id="inkTwo"><option value="none">None</option><option value="black">Black</option><option value="blue" selected>Blue</option><option value="federal-blue">Federal blue</option><option value="teal">Teal</option><option value="green">Green</option><option value="fluoro-pink">Fluoro pink</option><option value="bright-red">Bright red</option><option value="red">Red</option><option value="orange">Orange</option><option value="yellow">Yellow</option><option value="purple">Purple</option><option value="burgundy">Burgundy</option><option value="brown">Brown</option><option value="gold">Gold</option></select></span>
+            </label>
+            <label class="field">
+              <span class="label">Ink 3</span>
+              <span class="control select"><select id="inkThree"><option value="none" selected>None</option><option value="black">Black</option><option value="blue">Blue</option><option value="federal-blue">Federal blue</option><option value="teal">Teal</option><option value="green">Green</option><option value="fluoro-pink">Fluoro pink</option><option value="bright-red">Bright red</option><option value="red">Red</option><option value="orange">Orange</option><option value="yellow">Yellow</option><option value="purple">Purple</option><option value="burgundy">Burgundy</option><option value="brown">Brown</option><option value="gold">Gold</option></select></span>
+            </label>
+            <div class="field">
+              <span class="label">Screen</span>
+              <select id="paperScreen" class="segmented"><option value="grain" selected>Riso grain</option><option value="solid">Solid</option><option value="dots">Dots</option></select>
+            </div>
+            <label class="field">
+              <span class="label">Paper</span>
+              <span class="control select"><select id="paperStock"><option value="white" selected>White</option><option value="cream">Cream</option><option value="newsprint">Newsprint</option><option value="kraft">Kraft</option><option value="grey">Grey</option><option value="black">Black</option></select></span>
+            </label>
+            <div class="field">
+              <span class="label split">Misregistration <output id="paperMisregOut">35</output></span>
+              <input id="paperMisreg" class="range" type="range" min="0" max="100" value="35" data-out="paperMisregOut" data-unit="" />
+            </div>
+            <div class="field">
+              <span class="label split">Ink bleed <output id="paperBleedOut">15</output></span>
+              <input id="paperBleed" class="range" type="range" min="0" max="100" value="15" data-out="paperBleedOut" data-unit="" />
+            </div>
+            <div class="field">
+              <span class="label split">Paper texture <output id="paperTextureOut">35</output></span>
+              <input id="paperTexture" class="range" type="range" min="0" max="100" value="35" data-out="paperTextureOut" data-unit="" />
+            </div>
+            <div class="field">
+              <span class="label split">Grain <output id="paperGrainOut">30</output></span>
+              <input id="paperGrain" class="range" type="range" min="0" max="100" value="30" data-out="paperGrainOut" data-unit="" />
+            </div>
+            <div class="note">
+              <strong>Paper this</strong>
+              <p>Vectors (SVG) and images are split into your inks, then each plate lands a little off-register, the way riso drums and screens drift. Inks overprint, so pink over blue makes purple.</p>
+            </div>
+          </section>
+
+          <!-- Dither -->
+          <section class="settings" data-settings="dither">
+            <div class="field">
+              <span class="label">Method</span>
+              <select id="ditherAlgorithm" class="segmented"><option value="atkinson" selected>Atkinson</option><option value="floyd">Floyd</option><option value="bayer">Ordered</option><option value="threshold">Threshold</option></select>
+            </div>
+            <label class="field">
+              <span class="label">Palette</span>
+              <span class="control select"><select id="ditherPalette"><option value="1bit" selected>1-bit black and white</option><option value="newsprint">Ink on newsprint</option><option value="mac-4">4 greys</option><option value="green-screen">Green screen</option><option value="cga-1">CGA cyan and magenta</option><option value="sepia">Sepia</option><option value="riso">Riso pink and blue</option><option value="custom">Custom two colours</option></select></span>
+            </label>
+            <div class="field-row" id="ditherCustom" hidden>
+              <label class="field">
+                <span class="label">Dark</span>
+                <span class="control colour"><input id="ditherDark" type="color" value="#000000" /></span>
+              </label>
+              <label class="field">
+                <span class="label">Light</span>
+                <span class="control colour"><input id="ditherLight" type="color" value="#ffffff" /></span>
+              </label>
+            </div>
+            <div class="field">
+              <span class="label split">Pixel size <output id="ditherPixelOut">2 px</output></span>
+              <input id="ditherPixel" class="range" type="range" min="1" max="12" value="2" data-out="ditherPixelOut" data-unit=" px" />
+            </div>
+            <div class="note">
+              <strong>Dither</strong>
+              <p>Atkinson gives the crisp early-Mac look; Floyd–Steinberg is smoother; Ordered gives a regular crosshatch pattern.</p>
+            </div>
+          </section>
+
+          <!-- Duotone -->
+          <section class="settings" data-settings="duotone">
+            <label class="field">
+              <span class="label">Pairing</span>
+              <span class="control select"><select id="duoPreset"><option value="ink-paper">Ink and paper</option><option value="blue-pink" selected>Blue and pink</option><option value="red-cream">Red and cream</option><option value="green-yellow">Green and yellow</option><option value="purple-orange">Purple and orange</option><option value="cyanotype">Cyanotype</option><option value="custom">Custom</option></select></span>
+            </label>
+            <div class="field-row">
+              <label class="field">
+                <span class="label">Shadows</span>
+                <span class="control colour"><input id="duoDark" type="color" value="#1e2a78" /></span>
+              </label>
+              <label class="field">
+                <span class="label">Highlights</span>
+                <span class="control colour"><input id="duoLight" type="color" value="#ff7eb6" /></span>
+              </label>
+            </div>
+            <div class="field">
+              <span class="label split">Contrast <output id="duoContrastOut">0</output></span>
+              <input id="duoContrast" class="range" type="range" min="-100" max="100" value="0" data-out="duoContrastOut" data-unit="" />
+            </div>
+            <div class="note">
+              <strong>Duotone</strong>
+              <p>Tones are stretched first so every image uses both inks fully.</p>
+            </div>
+          </section>
+
           <!-- Contact sheet -->
           <section class="settings" data-settings="contact">
             <div class="field">

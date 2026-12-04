@@ -44,6 +44,11 @@ The rail is grouped into three sections.
 
 ### Design
 
+- Photocopy Hell: turns any image into a tired xerox — crushed blacks, toner specks, drum streaks, dark edges and a slight skew; more generations, more damage
+- Halftone: one-ink or CMYK halftone with dot, square or line screens at any cell size and angle; exports PNG, SVG (every dot a vector) or both
+- Paper this: spot-colour print engine (includes Rizzo, the risograph effect). Splits images or SVG vectors into up to three inks, then prints them off-register with ink bleed, paper stock, texture and grain. Presets for riso, letterpress, screenprint and newsprint
+- Dither: Atkinson, Floyd–Steinberg, ordered or threshold dithering into 1-bit or small retro palettes, with chunky pixel sizes
+- Duotone: maps an image to a shadow ink and a highlight ink, with presets or custom colours
 - Type cabinet: inspect fonts, preview custom text, convert TTF/OTF to webfonts, and generate `@font-face` snippets
 - Palette puller: extract image colors and copy CSS variables
 
