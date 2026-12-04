@@ -15,6 +15,8 @@ const ICON_PATHS = {
   "paper-print": '<path d="M2.75 4.75H12.25V14.25H2.75V4.75Z"/><path d="M7.75 5.75H17.25V15.25H7.75" stroke-dasharray="2 1.5"/>',
   dither: '<path d="M2.75 2.75H17.25V17.25H2.75V2.75Z"/><path d="M2.75 6.375H6.375V2.75M10 2.75V6.375H13.625V2.75M6.375 10H10V6.375M13.625 10H17.25M2.75 13.625H6.375V10M10 13.625H13.625V10M6.375 17.25V13.625H10V17.25M13.625 13.625H17.25"/>',
   duotone: '<circle cx="10" cy="10" r="7.25"/><path d="M10 2.75A7.25 7.25 0 0 0 10 17.25Z" fill="currentColor"/>',
+  "icon-maker": '<path d="M5.75 2.75H14.25C15.9 2.75 17.25 4.1 17.25 5.75V14.25C17.25 15.9 15.9 17.25 14.25 17.25H5.75C4.1 17.25 2.75 15.9 2.75 14.25V5.75C2.75 4.1 4.1 2.75 5.75 2.75Z"/><path d="M7.25 10H12.75M10 7.25V12.75"/>',
+  "svg-cleaner": '<path d="M6.75 5.25L2.75 10L6.75 14.75"/><path d="M13.25 5.25L17.25 10L13.25 14.75"/><path d="M11.25 4.25L8.75 15.75"/>',
   plus: '<path d="M10 4V16M4 10H16"/>',
   close: '<path d="M5.5 5.5L14.5 14.5M14.5 5.5L5.5 14.5"/>',
   check: '<path d="M4 10.5L7.75 14.25L16 6"/>',
@@ -32,7 +34,7 @@ function icon(name) {
 const GROUPS = [
   { label: "Darkroom", tools: ["images", "washer", "contact", "metadata"] },
   { label: "Design", tools: ["photocopy", "halftone", "paper", "dither", "duotone", "type", "palette"] },
-  { label: "Dev", tools: ["rename", "handoff"] }
+  { label: "Dev", tools: ["rename", "handoff", "icons", "svgclean"] }
 ];
 
 const IMAGE_CHIPS = ["JPG", "PNG", "TIFF", "HEIC", "WEBP", "AVIF"];
@@ -49,6 +51,8 @@ const tools = [
   { id: "dither", code: "DTH", icon: "dither", name: "Dither", isNew: true, effect: true, title: "Dither to a tiny palette", kicker: "1-bit and retro palettes", accept: "art", action: "Dither", noun: "image", perFile: true, drop: "Drop images to dither", hint: "Atkinson, Floyd–Steinberg or ordered dithering into 1-bit or a small palette, with chunky pixels if you want them.", chips: ["JPG", "PNG", "TIFF", "SVG"] },
   { id: "duotone", code: "DUO", icon: "duotone", name: "Duotone", isNew: true, effect: true, title: "Map an image to two inks", kicker: "Two-colour tone", accept: "art", action: "Make duotone", noun: "image", perFile: true, drop: "Drop images", hint: "Shadows take the dark ink and highlights the light one. Pick a pairing or set your own.", chips: ["JPG", "PNG", "TIFF", "SVG"] },
   { id: "type", code: "TYP", icon: "type", name: "Type cabinet", title: "Preview, inspect and convert fonts", kicker: "Typography", accept: "fonts", action: "Inspect fonts", noun: "font", drop: "Drop font files", hint: "Inspect names, weights and formats, preview a line, and convert TTF/OTF to WOFF.", chips: ["OTF", "TTF", "WOFF", "WOFF2"] },
+  { id: "icons", code: "ICO", icon: "icon-maker", name: "Icon maker", isNew: true, title: "Make every app icon from one image", kicker: "Favicons and app icons", accept: "art", action: "Make icons", noun: "icon set", perFile: true, drop: "Drop a logo or icon (SVG or 1024 px PNG)", hint: "Favicons with a manifest, iOS, Android and macOS (.icns) icons from one square artwork.", chips: ["SVG", "PNG", "JPG"] },
+  { id: "svgclean", code: "SVG", icon: "svg-cleaner", name: "SVG cleaner", isNew: true, title: "Clean and shrink SVGs", kicker: "Optimise vectors", accept: "svg", action: "Clean SVGs", noun: "SVG", perFile: true, drop: "Drop SVG files", hint: "Strips editor junk, rounds numbers and merges paths. Writes a .min.svg copy; originals stay put.", chips: ["SVG"] },
   { id: "rename", code: "REN", icon: "renamer", name: "Batch renamer", title: "Clean production filenames", kicker: "Asset naming", accept: "all", action: "Rename files", noun: "file", drop: "Drop files to rename", hint: "Any file type. Use the Figma preset for exported frames and slices.", chips: ["ANY FILE"] },
   { id: "handoff", code: "ZIP", icon: "handoff", name: "Handoff pack", title: "Package a delivery folder", kicker: "Production handoff", accept: "all", action: "Create pack", noun: "file", drop: "Drop the delivery files", hint: "Images, fonts, PDFs, docs and assets are sorted into folders and zipped with a README.", chips: ["ANY FILE"] }
 ];
@@ -254,6 +258,7 @@ function acceptedByTool(filePath, tool = activeTool()) {
   if (tool.accept === "all") return true;
   if (tool.accept === "washer") return WASHER_EXTENSIONS.has(extension(filePath));
   if (tool.accept === "art") return ["images", "svg"].includes(fileKind(filePath));
+  if (tool.accept === "svg") return fileKind(filePath) === "svg";
   return fileKind(filePath) === tool.accept;
 }
 
@@ -491,7 +496,7 @@ function renderDropStrip(tool) {
     el.stripText.replaceChildren(`${plural(state.files.length, "frame")} from`, h("span", { class: "mono" }, dirs.length === 1 ? tildify(dirs[0]) : `${dirs.length} folders`));
     el.addMoreButton.textContent = "Add frames…";
   } else {
-    const noun = tool.accept === "images" || tool.accept === "washer" || tool.accept === "art" ? "images" : tool.accept === "fonts" ? "fonts" : "files";
+    const noun = tool.accept === "images" || tool.accept === "washer" || tool.accept === "art" ? "images" : tool.accept === "svg" ? "SVGs" : tool.accept === "fonts" ? "fonts" : "files";
     el.stripText.textContent = `Drop more ${noun} here, or`;
     el.addMoreButton.textContent = "Choose files…";
   }
@@ -1542,7 +1547,43 @@ async function runEffect() {
   return { ok, failed };
 }
 
-const RUNNERS = { images: runImages, rename: runRename, palette: runPalette, type: runType, contact: runContact, metadata: runMetadata, handoff: runHandoff, washer: runWasher, photocopy: runEffect, halftone: runEffect, paper: runEffect, dither: runEffect, duotone: runEffect };
+async function runIcons() {
+  const platforms = ["web", "ios", "android", "macos"].filter((name) => $(`#icon_${name}`).checked);
+  const options = { platforms, padding: num("#iconPadding"), radius: num("#iconRadius"), background: $("#iconBgOn").checked ? $("#iconBg").value : "transparent", appName: $("#iconAppName").value.trim() };
+  const response = await window.reprokit.makeIcons({ files: state.files, outputDir: state.outputDir, options });
+  state.outputDir = response.outputDir || state.outputDir;
+  setFileStatusesFrom(response.results);
+  state.resultCards = response.results.map((item) =>
+    item.ok
+      ? resultCard({ title: basename(item.outputPath), tone: "ok", lines: [{ text: `${item.count} files · ${platforms.join(", ")}`, cls: "strong" }, { text: `${basename(item.inputPath)} · ${formatSeconds(item.ms)}`, cls: "data" }], extra: h("img", { class: "effect-preview icon-preview", src: item.preview, alt: "" }), revealPath: item.outputPath })
+      : resultCard({ title: basename(item.inputPath), tone: "bad", lines: [{ text: item.error, cls: "error" }] })
+  );
+  const ok = response.results.filter((item) => item.ok).length;
+  setStatusText(`${plural(ok, "icon set")} made`);
+  return { ok, failed: response.results.length - ok };
+}
+
+async function runSvgClean() {
+  const options = { precision: num("#svgPrecision"), multipass: $("#svgMultipass").checked, keepIds: $("#svgKeepIds").checked, removeDimensions: $("#svgNoSize").checked, removeColours: $("#svgCurrentColor").checked, pretty: $("#svgPretty").checked };
+  const response = await window.reprokit.cleanSvg({ files: state.files, outputDir: state.outputDir, options });
+  state.outputDir = response.outputDir || state.outputDir;
+  setFileStatusesFrom(response.results);
+  let saved = 0;
+  state.resultCards = response.results.map((item) => {
+    if (!item.ok) return resultCard({ title: basename(item.inputPath), tone: "bad", lines: [{ text: item.error, cls: "error" }] });
+    saved += item.before - item.after;
+    const change = h("span", {}, `${formatBytes(item.before)} → ${formatBytes(item.after)}   `, h("span", { class: "good" }, percentChange(item.before, item.after)));
+    const card = resultCard({ title: basename(item.outputPath), tone: "ok", lines: [{ node: change, cls: "strong" }], extra: h("img", { class: "effect-preview", src: `data:image/svg+xml;charset=utf-8,${encodeURIComponent(item.svg)}`, alt: "" }), revealPath: item.outputPath });
+    const copy = h("button", { class: "btn quiet small", type: "button", onclick: async () => { await window.reprokit.copyText(item.svg); setStatusText("SVG markup copied."); } }, "Copy SVG");
+    card.querySelector(".card-actions")?.append(copy);
+    return card;
+  });
+  const ok = response.results.filter((item) => item.ok).length;
+  setStatusText(`${plural(ok, "SVG")} cleaned · ${formatBytes(saved)} saved`);
+  return { ok, failed: response.results.length - ok };
+}
+
+const RUNNERS = { images: runImages, rename: runRename, palette: runPalette, type: runType, contact: runContact, metadata: runMetadata, handoff: runHandoff, washer: runWasher, photocopy: runEffect, halftone: runEffect, paper: runEffect, dither: runEffect, duotone: runEffect, icons: runIcons, svgclean: runSvgClean };
 
 let tickTimer = null;
 

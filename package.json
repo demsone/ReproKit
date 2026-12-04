@@ -29,7 +29,8 @@
     "fonteditor-core": "^2.6.3",
     "fontkit": "^2.0.4",
     "pdfkit": "^0.17.2",
-    "sharp": "^0.34.3"
+    "sharp": "^0.34.3",
+    "svgo": "^3.3.5"
   },
   "devDependencies": {
     "electron": "^41.7.1",
