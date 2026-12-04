@@ -556,12 +556,383 @@ async function duotone(filePath, outputPath, options = {}) {
 
 // ------------------------------------------------------------ registry
 
+// ------------------------------------------------------------ Photo effects (Darkroom)
+// These keep the photograph: full resolution, 16 bits where the source has them, and the
+// source's format and colour profile (worked on in sRGB, converted back on the way out).
+
+const PHOTO_FORMATS = { ".jpg": "jpeg", ".jpeg": "jpeg", ".png": "png", ".tif": "tiff16", ".tiff": "tiff16", ".webp": "jpeg", ".heic": "jpeg", ".heif": "jpeg", ".avif": "jpeg" };
+const PHOTO_EXT = { jpeg: ".jpg", png: ".png", tiff16: ".tif" };
+const photoFormat = (filePath) => PHOTO_FORMATS[(String(filePath).match(/\.[^.\\/]+$/) || [""])[0].toLowerCase()] || "jpeg";
+
+async function loadPhoto(filePath) {
+  const open = { unlimited: true, limitInputPixels: false };
+  const meta = await sharp(filePath, open).metadata();
+  const deep = meta.depth === "ushort";
+  const pipe = sharp(filePath, open).rotate().removeAlpha();
+  const { data, info } = deep
+    ? await pipe.toColourspace("rgb16").raw({ depth: "ushort" }).toBuffer({ resolveWithObject: true })
+    : await pipe.toColourspace("srgb").raw().toBuffer({ resolveWithObject: true });
+  const pixels = deep ? new Uint16Array(data.buffer, data.byteOffset, data.byteLength / 2) : new Uint8Array(data.buffer, data.byteOffset, data.byteLength);
+  return { data: pixels, max: deep ? 65535 : 255, width: info.width, height: info.height, icc: meta.icc || null, density: meta.density > 1 ? meta.density : 0 };
+}
+
+async function savePhoto(photo, outputPath, format) {
+  const { data, width, height, max, icc, density } = photo;
+  let pipe = sharp(max > 255 ? new Uint16Array(data.buffer, data.byteOffset, data.length) : Buffer.from(data.buffer, data.byteOffset, data.length), { raw: { width, height, channels: 3 } });
+  if (max > 255) pipe = pipe.pipelineColourspace("rgb16");
+  if (density) pipe = pipe.withMetadata({ density });
+  let iccPath = "";
+  if (icc) {
+    iccPath = `${outputPath}.icc-${process.pid}`;
+    await fs.writeFile(iccPath, icc);
+    pipe = pipe.withIccProfile(iccPath);
+  }
+  try {
+    if (format === "tiff16") await pipe.toColourspace("rgb16").tiff({ compression: "deflate", predictor: "horizontal" }).toFile(outputPath);
+    else if (format === "png") await pipe.toColourspace(max > 255 ? "rgb16" : "srgb").png({ compressionLevel: 6 }).toFile(outputPath);
+    else await pipe.toColourspace("srgb").jpeg({ quality: 95, chromaSubsampling: "4:4:4" }).toFile(outputPath);
+  } finally {
+    if (iccPath) await fs.rm(iccPath, { force: true });
+  }
+  return outputPath;
+}
+
+// Bilinear sample of a small plane stretched over width × height.
+function upsample(small, sw, sh, width, height) {
+  const out = new Float32Array(width * height);
+  const fx = (sw - 1) / Math.max(1, width - 1);
+  const fy = (sh - 1) / Math.max(1, height - 1);
+  for (let y = 0; y < height; y += 1) {
+    const sy = y * fy;
+    const y0 = Math.floor(sy);
+    const y1 = Math.min(sh - 1, y0 + 1);
+    const ty = sy - y0;
+    for (let x = 0; x < width; x += 1) {
+      const sx = x * fx;
+      const x0 = Math.floor(sx);
+      const x1 = Math.min(sw - 1, x0 + 1);
+      const tx = sx - x0;
+      const a = small[y0 * sw + x0] + (small[y0 * sw + x1] - small[y0 * sw + x0]) * tx;
+      const b = small[y1 * sw + x0] + (small[y1 * sw + x1] - small[y1 * sw + x0]) * tx;
+      out[y * width + x] = a + (b - a) * ty;
+    }
+  }
+  return out;
+}
+
+// ------------------------------------------------------------ Grain & film
+
+const FILM_LOOKS = {
+  none: { label: "Grain only", mono: false, sat: 1, contrast: 1, fade: 0, gains: [1, 1, 1], lift: [0, 0, 0], halation: 0 },
+  portra: { label: "Portra 400", mono: false, sat: 0.94, contrast: 0.92, fade: 0.15, gains: [1.03, 1.0, 0.95], lift: [0.012, 0.008, 0.0], halation: 0 },
+  ektar: { label: "Ektar 100", mono: false, sat: 1.28, contrast: 1.12, fade: 0, gains: [1.02, 1.0, 0.98], lift: [0, 0, 0], halation: 0 },
+  gold: { label: "Gold 200", mono: false, sat: 1.1, contrast: 1.0, fade: 0.15, gains: [1.06, 1.02, 0.88], lift: [0.015, 0.01, 0], halation: 0 },
+  cinestill: { label: "Cinestill 800T", mono: false, sat: 1.05, contrast: 1.05, fade: 0.1, gains: [0.95, 1.0, 1.07], lift: [0, 0.004, 0.018], halation: 0.6 },
+  expired: { label: "Expired colour", mono: false, sat: 0.72, contrast: 0.85, fade: 0.55, gains: [1.05, 0.96, 0.9], lift: [0.04, 0.012, 0.035], halation: 0 },
+  trix: { label: "Tri-X 400", mono: true, weights: [0.34, 0.55, 0.11], contrast: 1.3, fade: 0, halation: 0 },
+  hp5: { label: "HP5 Plus", mono: true, weights: [0.3, 0.59, 0.11], contrast: 1.08, fade: 0.2, halation: 0 },
+  delta: { label: "Delta 3200", mono: true, weights: [0.3, 0.59, 0.11], contrast: 1.15, fade: 0.3, halation: 0 }
+};
+
+const curve = (x, c) => (x < 0.5 ? 0.5 * Math.pow(2 * x, c) : 1 - 0.5 * Math.pow(2 * (1 - x), c));
+
+async function filmGrain(filePath, outputPath, options = {}) {
+  const look = FILM_LOOKS[options.look] || FILM_LOOKS.none;
+  const grain = clamp((Number(options.grain ?? 45)) / 100);
+  const size = clamp(Number(options.size) || 2, 1, 4);
+  const halation = clamp((options.halation === undefined || options.halation === "" ? look.halation * 100 : Number(options.halation)) / 100);
+  const vignette = clamp((Number(options.vignette) || 0) / 100);
+  const fade = clamp(look.fade + (Number(options.fade) || 0) / 100);
+  const photo = await loadPhoto(filePath);
+  const { data, width, height, max } = photo;
+  const n = width * height;
+  const long = Math.max(width, height);
+
+  // Luma, for halation and for grain that sits mostly in the midtones.
+  const luma = new Float32Array(n);
+  for (let i = 0, p = 0; i < n; i += 1, p += 3) luma[i] = (0.2126 * data[p] + 0.7152 * data[p + 1] + 0.0722 * data[p + 2]) / max;
+
+  let glow = null;
+  if (halation > 0) {
+    const scale = Math.max(1, Math.round(long / 800));
+    const sw = Math.max(2, Math.round(width / scale));
+    const sh = Math.max(2, Math.round(height / scale));
+    const small = new Float32Array(sw * sh);
+    for (let y = 0; y < sh; y += 1) for (let x = 0; x < sw; x += 1) {
+      const v = luma[Math.min(height - 1, y * scale) * width + Math.min(width - 1, x * scale)];
+      small[y * sw + x] = v > 0.72 ? (v - 0.72) / 0.28 : 0;
+    }
+    glow = upsample(blurPlane(small, sw, sh, Math.max(2, Math.round(sw / 90))), sw, sh, width, height);
+  }
+
+  // Grain: gaussian-ish noise at the grain's own scale, stretched over the picture.
+  const unit = Math.max(1, (long / 2400) * [0, 0.8, 1.3, 2, 3][Math.round(size)]);
+  const gw = Math.max(2, Math.round(width / unit));
+  const gh = Math.max(2, Math.round(height / unit));
+  const rand = rng(Number(options.seed) || 11);
+  const small = new Float32Array(gw * gh);
+  for (let i = 0; i < small.length; i += 1) small[i] = rand() + rand() + rand() - 1.5;
+  const noise = unit > 1.05 ? upsample(small, gw, gh, width, height) : small;
+  const chroma = look.mono ? 0 : 0.25;
+  const amp = grain * 0.11;
+
+  const cx = (width - 1) / 2;
+  const cy = (height - 1) / 2;
+  const rmax = Math.hypot(cx, cy);
+  for (let y = 0; y < height; y += 1) {
+    for (let x = 0; x < width; x += 1) {
+      const i = y * width + x;
+      const p = i * 3;
+      let r = data[p] / max;
+      let g = data[p + 1] / max;
+      let b = data[p + 2] / max;
+      if (look.mono) {
+        const [wr, wg, wb] = look.weights;
+        r = g = b = wr * r + wg * g + wb * b;
+      } else {
+        const l = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+        r = (l + (r - l) * look.sat) * look.gains[0];
+        g = (l + (g - l) * look.sat) * look.gains[1];
+        b = (l + (b - l) * look.sat) * look.gains[2];
+      }
+      r = curve(clamp(r), look.contrast);
+      g = curve(clamp(g), look.contrast);
+      b = curve(clamp(b), look.contrast);
+      if (fade > 0) {
+        const lo = fade * 0.11;
+        const hi = 1 - fade * 0.05;
+        r = lo + r * (hi - lo);
+        g = lo + g * (hi - lo);
+        b = lo + b * (hi - lo);
+      }
+      if (!look.mono) {
+        r += look.lift[0] * (1 - r);
+        g += look.lift[1] * (1 - g);
+        b += look.lift[2] * (1 - b);
+      }
+      if (glow) {
+        const h = glow[i] * halation;
+        r += h * 0.55;
+        g += h * 0.16;
+        b += h * 0.04;
+      }
+      if (amp > 0) {
+        const l = luma[i];
+        const a = amp * (0.25 + 3 * l * (1 - l));
+        const shared = noise[i] * a;
+        r += shared + (chroma ? (rand() - 0.5) * a * chroma : 0);
+        g += shared + (chroma ? (rand() - 0.5) * a * chroma : 0);
+        b += shared + (chroma ? (rand() - 0.5) * a * chroma : 0);
+      }
+      if (vignette > 0) {
+        const f = 1 - vignette * 0.55 * Math.pow(Math.hypot(x - cx, y - cy) / rmax, 2.2);
+        r *= f;
+        g *= f;
+        b *= f;
+      }
+      data[p] = Math.round(clamp(r) * max);
+      data[p + 1] = Math.round(clamp(g) * max);
+      data[p + 2] = Math.round(clamp(b) * max);
+    }
+  }
+  const format = options.format || photoFormat(filePath);
+  await savePhoto(photo, outputPath, format);
+  return { outputPath, width, height, note: look.label };
+}
+
+// ------------------------------------------------------------ Dust buster
+
+// Finds dust specks, hairs and small scratches on a scan (bright on a scan of a negative, dark on
+// a print or slide), and fills each from its surroundings with the grain kept. Larger detail, edges
+// and texture are left alone: only small marks that stand out sharply from a median of their
+// neighbourhood are touched.
+const DUST_SIZES = { small: 3, medium: 5, large: 8 };
+
+async function dustBuster(filePath, outputPath, options = {}) {
+  const photo = await loadPhoto(filePath);
+  const { data, width, height, max } = photo;
+  const n = width * height;
+  const long = Math.max(width, height);
+  const radius = Math.max(1, Math.round((DUST_SIZES[options.size] || DUST_SIZES.medium) * Math.max(1, long / 3000)));
+  const strength = clamp((Number(options.strength ?? 60)) / 100);
+  const polarity = ["light", "dark", "both"].includes(options.specks) ? options.specks : "both";
+
+  // The neighbourhood median, by sharp (fast, in C).
+  const raw = max > 255 ? new Uint16Array(data) : Buffer.from(data);
+  let medPipe = sharp(raw, { raw: { width, height, channels: 3 } });
+  if (max > 255) medPipe = medPipe.pipelineColourspace("rgb16");
+  const medBuf = max > 255 ? (await medPipe.median(2 * radius + 1).toColourspace("rgb16").raw({ depth: "ushort" }).toBuffer()) : await medPipe.median(2 * radius + 1).raw().toBuffer();
+  const med = max > 255 ? new Uint16Array(medBuf.buffer, medBuf.byteOffset, medBuf.byteLength / 2) : medBuf;
+
+  const diff = new Float32Array(n);
+  for (let i = 0, p = 0; i < n; i += 1, p += 3) {
+    diff[i] = (0.2126 * (data[p] - med[p]) + 0.7152 * (data[p + 1] - med[p + 1]) + 0.0722 * (data[p + 2] - med[p + 2])) / max;
+  }
+  // Noise level from a sample: 1.48 × the median absolute difference.
+  const sample = [];
+  for (let i = 0; i < n; i += Math.max(1, Math.floor(n / 200000))) sample.push(Math.abs(diff[i]));
+  sample.sort((a, b) => a - b);
+  const sigma = Math.max(0.004, 1.4826 * sample[Math.floor(sample.length / 2)]);
+  const threshold = Math.max(0.035, sigma * (9 - 5 * strength));
+
+  // Edges in the picture itself (letters, branches, horizons) are left alone: a mark is looked for
+  // only where the median around it is smooth.
+  const mluma = new Float32Array(n);
+  for (let i = 0, p = 0; i < n; i += 1, p += 3) mluma[i] = (0.2126 * med[p] + 0.7152 * med[p + 1] + 0.0722 * med[p + 2]) / max;
+  const hit = new Uint8Array(n);
+  for (let y = 0; y < height; y += 1) {
+    const up = Math.max(0, y - radius) * width;
+    const down = Math.min(height - 1, y + radius) * width;
+    for (let x = 0; x < width; x += 1) {
+      const i = y * width + x;
+      const d = diff[i];
+      if (!((polarity !== "dark" && d > threshold) || (polarity !== "light" && d < -threshold))) continue;
+      const left = y * width + Math.max(0, x - radius);
+      const right = y * width + Math.min(width - 1, x + radius);
+      const edge = Math.abs(mluma[right] - mluma[left]) + Math.abs(mluma[down + x] - mluma[up + x]);
+      if (edge < 0.1 + Math.abs(d) * 0.5) hit[i] = 1;
+    }
+  }
+
+  // Keep only marks that are small, or thin (hairs and scratches); drop anything bigger.
+  const label = new Int32Array(n);
+  const stack = new Int32Array(n);
+  const keep = new Uint8Array(n);
+  const maxArea = Math.round(Math.PI * radius * radius * 1.5);
+  const maxThick = Math.max(2, radius * 0.6);
+  let found = 0;
+  let next = 1;
+  for (let start = 0; start < n; start += 1) {
+    if (!hit[start] || label[start]) continue;
+    let top = 0;
+    stack[top++] = start;
+    label[start] = next;
+    let area = 0;
+    let minX = width;
+    let maxX = 0;
+    let minY = height;
+    let maxY = 0;
+    const members = [];
+    while (top) {
+      const i = stack[--top];
+      members.push(i);
+      area += 1;
+      const x = i % width;
+      const y = (i - x) / width;
+      if (x < minX) minX = x;
+      if (x > maxX) maxX = x;
+      if (y < minY) minY = y;
+      if (y > maxY) maxY = y;
+      if (x > 0 && hit[i - 1] && !label[i - 1]) { label[i - 1] = next; stack[top++] = i - 1; }
+      if (x < width - 1 && hit[i + 1] && !label[i + 1]) { label[i + 1] = next; stack[top++] = i + 1; }
+      if (y > 0 && hit[i - width] && !label[i - width]) { label[i - width] = next; stack[top++] = i - width; }
+      if (y < height - 1 && hit[i + width] && !label[i + width]) { label[i + width] = next; stack[top++] = i + width; }
+    }
+    next += 1;
+    const span = Math.max(maxX - minX + 1, maxY - minY + 1);
+    if (area <= maxArea || area / span <= maxThick) {
+      found += 1;
+      for (const i of members) keep[i] = 1;
+    }
+  }
+
+  // Grow each mark by two pixels, so its soft edge goes too.
+  let mask = keep;
+  for (let pass = 0; pass < 2; pass += 1) {
+    const grown = new Uint8Array(mask);
+    for (let y = 0; y < height; y += 1) for (let x = 0; x < width; x += 1) {
+      const i = y * width + x;
+      if (!mask[i]) continue;
+      if (x > 0) grown[i - 1] = 1;
+      if (x < width - 1) grown[i + 1] = 1;
+      if (y > 0) grown[i - width] = 1;
+      if (y < height - 1) grown[i + width] = 1;
+    }
+    mask = grown;
+  }
+
+  // Fill from the edge inwards (each pixel takes the mean of its filled neighbours), then lay
+  // grain borrowed from clean picture nearby over it, so the fill does not look smooth.
+  let cleaned = 0;
+  let front = [];
+  for (let i = 0; i < n; i += 1) if (mask[i]) front.push(i);
+  cleaned = front.length;
+  const unknown = mask;
+  const fill = new Float32Array(cleaned * 3);
+  const slot = new Map(front.map((i, k) => [i, k]));
+  while (front.length) {
+    const done = [];
+    const rest = [];
+    for (const i of front) {
+      const x = i % width;
+      const y = (i - x) / width;
+      let r = 0;
+      let g = 0;
+      let b = 0;
+      let count = 0;
+      for (let dy = -1; dy <= 1; dy += 1) for (let dx = -1; dx <= 1; dx += 1) {
+        if (!dx && !dy) continue;
+        const sx = x + dx;
+        const sy = y + dy;
+        if (sx < 0 || sx >= width || sy < 0 || sy >= height) continue;
+        const j = sy * width + sx;
+        if (unknown[j]) continue;
+        const k = slot.get(j);
+        if (k === undefined) {
+          r += data[j * 3];
+          g += data[j * 3 + 1];
+          b += data[j * 3 + 2];
+        } else {
+          r += fill[k * 3];
+          g += fill[k * 3 + 1];
+          b += fill[k * 3 + 2];
+        }
+        count += 1;
+      }
+      if (count) {
+        const k = slot.get(i);
+        fill[k * 3] = r / count;
+        fill[k * 3 + 1] = g / count;
+        fill[k * 3 + 2] = b / count;
+        done.push(i);
+      } else rest.push(i);
+    }
+    if (!done.length) break;
+    for (const i of done) unknown[i] = 0;
+    front = rest;
+  }
+  const step = 2 * radius + 3;
+  for (const [i, k] of slot) {
+    const x = i % width;
+    const y = (i - x) / width;
+    let j = -1;
+    for (const [dx, dy] of [[step, 0], [-step, 0], [0, step], [0, -step], [step, step], [-step, -step], [step * 2, 0], [-step * 2, 0]]) {
+      const sx = x + dx;
+      const sy = y + dy;
+      if (sx >= 0 && sx < width && sy >= 0 && sy < height && !slot.has(sy * width + sx)) {
+        j = sy * width + sx;
+        break;
+      }
+    }
+    const p = i * 3;
+    for (let c = 0; c < 3; c += 1) {
+      const texture = j >= 0 ? data[j * 3 + c] - med[j * 3 + c] : 0;
+      data[p + c] = Math.max(0, Math.min(max, Math.round(fill[k * 3 + c] + texture)));
+    }
+  }
+  const format = options.format || photoFormat(filePath);
+  await savePhoto(photo, outputPath, format);
+  return { outputPath, width, height, found, cleaned, note: `${found} mark${found === 1 ? "" : "s"} removed` };
+}
+
 const EFFECTS = {
   photocopy: { run: photocopy, suffix: "photocopy" },
   halftone: { run: halftone, suffix: "halftone", base: true },
   paper: { run: paperPrint, suffix: "print" },
   dither: { run: dither, suffix: "dither" },
-  duotone: { run: duotone, suffix: "duotone" }
+  duotone: { run: duotone, suffix: "duotone" },
+  grain: { run: filmGrain, suffix: "film", photo: true },
+  dust: { run: dustBuster, suffix: "dusted", photo: true }
 };
 
-module.exports = { EFFECTS, SPOT_INKS, PAPERS, DITHER_PALETTES, DUOTONE_PRESETS, COPY_PAPERS };
+module.exports = { EFFECTS, FILM_LOOKS, photoFormat, PHOTO_EXT, SPOT_INKS, PAPERS, DITHER_PALETTES, DUOTONE_PRESETS, COPY_PAPERS };

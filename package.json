@@ -51,7 +51,8 @@
     "asarUnpack": [
       "node_modules/sharp/**/*",
       "node_modules/@img/**/*",
-      "design/frames/**/*"
+      "design/frames/**/*",
+      "src/darkroom/refocus.py"
     ],
     "mac": {
       "category": "public.app-category.graphics-design",

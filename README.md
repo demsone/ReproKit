@@ -37,6 +37,14 @@ The rail is grouped into three sections.
 
 ### Darkroom
 
+- Retouch: Director's Retouch editor, standalone. Open a photo (JPEG, PNG, TIFF, HEIC or raw), fix it, compare versions with a before/after loupe (scroll to zoom, drag to move, `Z` for 100%, `\` to flip), then save next to the original or wherever you choose. No library: versions live in a session folder that is deleted when ReproKit quits, and the original is never changed.
+  - Free on this Mac: Refocus (Restormer defocus model; uses Director's setup if it exists, otherwise sets itself up once in ReproKit's data folder), Dust buster, Grain & film, and Print Ready for large photos.
+  - Through an image service: Sharpen, Denoise, Dust & Scratches, Sensor Spots, Fix Fringing, Paint & Fix, Highlights / Shadows, Straighten, Restore Old Photo, Fix (your words), Upscale 2×/4×, Remove Background.
+  - Services: Venice (API key), ChatGPT through the Codex app (Sol 5.6 High or Astra 6.2 Medium) and any OpenAI-Images-compatible service. Settings live in ReproKit's own `providers.json`; until one is saved, ReproKit reads Director's (or MISE's) on this Mac.
+  - Every fix comes back at the exact pixel size of the one it was made from, in the original's format and colour profile: raw and TIFF become a 16-bit TIFF, JPEG stays JPEG. Raw and HEIC files open through macOS `sips`.
+  - Not carried over from Director: the photo library, Lightroom send-back and "Ask Director".
+- Grain & film: film stock looks (Portra, Ektar, Gold, Cinestill with halation, expired colour, Tri-X, HP5, Delta 3200) with grain that sits in the midtones, halation, vignette and fade, at full resolution. Keeps size, format, 16 bits and the colour profile
+- Dust buster: finds dust specks, hairs and small scratches on film and print scans (light, dark or both) and fills each from its surroundings with the grain kept; edges, letters and real detail are left alone
 - Image bench: convert, compress, resize, strip metadata, export WebP/AVIF/JPEG/PNG/TIFF, and create DDNC shop image sets with portrait and landscape outputs
 - Washer (from the former standalone Washer app): read every hidden tag with ExifTool, flag code-like values (script tags, shell calls, `eval(`, base64, prompt-injection phrasing) and GPS, then write a `-washed` copy beside the original without re-encoding pixels. Optionally keeps the ICC profile, orientation, and copyright/creator. Needs ExifTool (`brew install exiftool`); the app looks in `/opt/homebrew/bin`, `/usr/local/bin`, `/usr/bin`, or a location you pick
 - Contact sheet: create review sheets as PNG, JPG, or PDF with web/print resolution, light/dark backgrounds, and selectable BW/C41/E6/DIGITAL frame treatments

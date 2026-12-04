@@ -9,6 +9,12 @@ contextBridge.exposeInMainWorld("reprokit", {
   applyEffect: (payload) => ipcRenderer.invoke("apply-effect", payload),
   makeIcons: (payload) => ipcRenderer.invoke("make-icons", payload),
   cleanSvg: (payload) => ipcRenderer.invoke("clean-svg", payload),
+  darkroom: (channel, payload) => ipcRenderer.invoke(`darkroom-${channel}`, payload),
+  onDarkroomEvent: (callback) => {
+    const listener = (_event, payload) => callback(payload);
+    ipcRenderer.on("darkroom-event", listener);
+    return () => ipcRenderer.removeListener("darkroom-event", listener);
+  },
   extractPalette: (payload) => ipcRenderer.invoke("extract-palette", payload),
   inspectImages: (payload) => ipcRenderer.invoke("inspect-images", payload),
   fileInfo: (payload) => ipcRenderer.invoke("file-info", payload),

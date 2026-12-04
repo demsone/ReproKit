@@ -125,6 +125,47 @@
           </div>
         </section>
 
+        <!-- Darkroom Retouch editor -->
+        <section class="editor-view" id="editorView" hidden>
+          <div class="ed-photos" id="edPhotos" role="tablist" aria-label="Open photos"></div>
+          <p class="ed-empty" id="edEmpty" hidden></p>
+          <div class="ed-work" id="edWork">
+            <div class="ed-bar">
+              <span class="ed-source" id="edSource"></span>
+              <div class="ed-seg">
+                <button class="btn quiet small" id="edSingle" type="button">Single</button>
+                <button class="btn quiet small" id="edCompare" type="button">Before / After</button>
+              </div>
+            </div>
+            <div class="zs">
+              <div class="zs-view" id="zsView" tabindex="0" aria-label="Photo. Scroll to zoom, drag to move.">
+                <div class="zs-canvas" id="zsCanvas">
+                  <div class="zs-layer" id="zsBeforeLayer" hidden><img class="zs-img" id="zsBefore" alt="" draggable="false" /></div>
+                  <div class="zs-layer" id="zsAfterLayer"><img class="zs-img" id="zsAfter" alt="" draggable="false" /></div>
+                  <canvas class="zs-mask" id="zsMask" hidden></canvas>
+                </div>
+                <div class="zs-divider" id="zsDivider" role="separator" aria-label="Before and after divider" hidden><span class="zs-knob"></span></div>
+                <span class="zs-tag left" id="zsTagLeft" hidden></span>
+                <span class="zs-tag right" id="zsTagRight" hidden></span>
+                <span class="zs-loading" id="zsLoading" hidden>Loading full size…</span>
+              </div>
+              <div class="zs-bar">
+                <div class="zs-zoom">
+                  <button class="zs-btn" id="zsOut" type="button" title="Zoom out (−)">−</button>
+                  <span class="zs-pct" id="zsPct">Fit</span>
+                  <button class="zs-btn" id="zsIn" type="button" title="Zoom in (+)">+</button>
+                  <button class="zs-btn" id="zsFit" type="button" title="Fit (0)">Fit</button>
+                  <button class="zs-btn" id="zs50" type="button" title="50% (5)">50%</button>
+                  <button class="zs-btn" id="zs100" type="button" title="100%, one photo pixel per screen pixel (1 or Z)">100%</button>
+                  <button class="zs-btn" id="zs200" type="button" title="200% (2)">200%</button>
+                </div>
+                <span class="zs-hint" id="zsHint"></span>
+              </div>
+            </div>
+            <div class="ed-strip" id="edStrip" role="listbox" aria-label="Versions"></div>
+          </div>
+        </section>
+
         <!-- Results -->
         <section class="panel results-panel" id="resultsPanel">
           <header class="panel-head">
@@ -144,7 +185,7 @@
         </header>
 
         <div class="ticket-body">
-          <div class="field">
+          <div class="field" id="saveToField">
             <span class="label">Save to</span>
             <div class="path-field">
               <span data-icon="folder"></span>
@@ -153,6 +194,189 @@
               <button class="link" id="chooseOutputButton" type="button">Change</button>
             </div>
           </div>
+
+          <!-- Darkroom: Retouch -->
+          <section class="settings" data-settings="editor">
+            <div class="ed-tools" id="edTools"></div>
+            <div class="ed-tool-head" id="edToolHead"></div>
+            <p class="ed-help" id="edToolDesc"></p>
+            <label class="field" id="edPrintField" hidden>
+              <span class="label">Print size</span>
+              <span class="control select"><select id="edPrintSize"></select></span>
+            </label>
+            <div id="edRefocusFields" hidden>
+              <div class="field">
+                <span class="label">How soft is it?</span>
+                <select id="edBlur" class="segmented"><option value="slight">Slight</option><option value="normal" selected>Normal</option><option value="strong">Strong</option></select>
+              </div>
+              <div class="field">
+                <span class="label split">Strength <output id="edStrengthOut">100%</output></span>
+                <input id="edStrength" class="range" type="range" min="25" max="150" step="5" value="100" data-out="edStrengthOut" data-unit="%" />
+              </div>
+              <p class="ed-help" id="edRefocusFrom"></p>
+            </div>
+            <div class="field" id="edRefocusSetup" hidden>
+              <p class="ed-help" id="edRefocusText"></p>
+              <p class="ed-error" id="edRefocusError" role="alert" hidden></p>
+              <button class="btn quiet small" id="edRefocusButton" type="button">Set up Refocus</button>
+            </div>
+            <div id="edDustFields" hidden>
+              <div class="field">
+                <span class="label">Speck size</span>
+                <select id="edDustSize" class="segmented"><option value="small">Small</option><option value="medium" selected>Medium</option><option value="large">Large</option></select>
+              </div>
+              <div class="field">
+                <span class="label">Specks</span>
+                <select id="edDustSpecks" class="segmented"><option value="both" selected>Light + dark</option><option value="light">Light</option><option value="dark">Dark</option></select>
+              </div>
+              <div class="field">
+                <span class="label split">Strength <output id="edDustStrengthOut">60</output></span>
+                <input id="edDustStrength" class="range" type="range" min="0" max="100" value="60" data-out="edDustStrengthOut" data-unit="" />
+              </div>
+            </div>
+            <div id="edGrainFields" hidden>
+              <label class="field">
+                <span class="label">Film</span>
+                <span class="control select"><select id="edGrainLook"><option value="none">Grain only</option><option value="portra" selected>Portra 400</option><option value="ektar">Ektar 100</option><option value="gold">Gold 200</option><option value="cinestill">Cinestill 800T</option><option value="expired">Expired colour</option><option value="trix">Tri-X 400</option><option value="hp5">HP5 Plus</option><option value="delta">Delta 3200</option></select></span>
+              </label>
+              <div class="field">
+                <span class="label split">Grain <output id="edGrainAmountOut">40</output></span>
+                <input id="edGrainAmount" class="range" type="range" min="0" max="100" value="40" data-out="edGrainAmountOut" data-unit="" />
+              </div>
+              <div class="field">
+                <span class="label">Grain size</span>
+                <select id="edGrainSize" class="segmented"><option value="1">Fine</option><option value="2" selected>Medium</option><option value="3">Coarse</option><option value="4">Pushed</option></select>
+              </div>
+              <div class="field-row">
+                <div class="field">
+                  <span class="label split">Halation <output id="edGrainHalationOut">0</output></span>
+                  <input id="edGrainHalation" class="range" type="range" min="0" max="100" value="0" data-out="edGrainHalationOut" data-unit="" />
+                </div>
+                <div class="field">
+                  <span class="label split">Vignette <output id="edGrainVignetteOut">15</output></span>
+                  <input id="edGrainVignette" class="range" type="range" min="0" max="100" value="15" data-out="edGrainVignetteOut" data-unit="" />
+                </div>
+              </div>
+            </div>
+            <div class="field" id="edMaskFields" hidden>
+              <span class="label split">Brush <output id="edBrushOut">40 px</output></span>
+              <input id="edBrush" class="range" type="range" min="6" max="140" value="40" data-out="edBrushOut" data-unit=" px" />
+              <div class="ed-actions">
+                <button class="btn quiet small" id="edUndo" type="button">Undo</button>
+                <button class="btn quiet small" id="edClear" type="button">Clear</button>
+              </div>
+            </div>
+            <label class="field" id="edNoteField" hidden>
+              <span class="label" id="edNoteLabel">Note</span>
+              <textarea id="edNote" class="textarea" rows="3"></textarea>
+            </label>
+            <label class="field" id="edServiceField" hidden>
+              <span class="label split">Service <span class="ed-balance" id="edBalance" hidden></span></span>
+              <span class="control select"><select id="edService"></select></span>
+            </label>
+            <label class="field" id="edModelField" hidden>
+              <span class="label">Model</span>
+              <span class="control select"><select id="edModel"></select></span>
+            </label>
+            <p class="ed-help" id="edServiceHelp" hidden></p>
+            <p class="ed-help" id="edWorksOn"></p>
+            <p class="ed-error" id="edNotice" role="status" hidden></p>
+
+            <div class="ed-section" id="edJobsSection" hidden>
+              <span class="label">Working</span>
+              <div id="edJobs"></div>
+            </div>
+
+            <div class="ed-section" id="edVersionSection" hidden>
+              <span class="label" id="edVersionTitle">This version</span>
+              <dl class="ed-info" id="edInfo"></dl>
+              <div class="ed-actions">
+                <button class="btn accent small" id="edSaveNext" type="button">Save next to original</button>
+                <button class="btn quiet small" id="edSaveAs" type="button">Save as…</button>
+                <button class="btn quiet small" id="edReveal" type="button">Reveal</button>
+                <button class="btn quiet small" id="edDelete" type="button">Delete…</button>
+              </div>
+            </div>
+
+            <details class="ed-section ed-services">
+              <summary class="label">Image services</summary>
+              <p class="ed-help" id="edSvcSource"></p>
+              <div class="ed-actions">
+                <button class="btn quiet small" id="edImportDirector" type="button" hidden>Copy Director's settings</button>
+                <button class="btn quiet small" id="edImportMise" type="button" hidden>Copy MISE's settings</button>
+                <button class="btn quiet small" id="edRecheck" type="button">Check again</button>
+              </div>
+              <div class="field">
+                <span class="label split">Venice <span id="edVeniceState"></span></span>
+                <div class="ed-key">
+                  <span class="control"><input id="edVeniceKey" type="password" placeholder="New API key" autocomplete="off" /></span>
+                  <button class="btn quiet small" id="edVeniceSave" type="button">Save</button>
+                  <button class="link" id="edVeniceRemove" type="button" hidden>Remove</button>
+                </div>
+                <label class="check"><input id="edSafeMode" type="checkbox" checked /><span class="box"></span>Safe mode</label>
+              </div>
+              <label class="field">
+                <span class="label split">ChatGPT <span id="edCodexState"></span></span>
+                <span class="control select"><select id="edCodexModel"></select></span>
+              </label>
+              <p class="ed-help" id="edCustomList"></p>
+              <p class="ed-help">Keys stay on this Mac in ReproKit's data folder. Until you save one here, ReproKit uses Director's settings (or MISE's) if they are on this Mac.</p>
+            </details>
+          </section>
+
+          <!-- Darkroom: Grain & film -->
+          <section class="settings" data-settings="grain">
+            <label class="field">
+              <span class="label">Film</span>
+              <span class="control select"><select id="grainLook"><option value="none">Grain only</option><option value="portra" selected>Portra 400</option><option value="ektar">Ektar 100</option><option value="gold">Gold 200</option><option value="cinestill">Cinestill 800T</option><option value="expired">Expired colour</option><option value="trix">Tri-X 400</option><option value="hp5">HP5 Plus</option><option value="delta">Delta 3200</option></select></span>
+            </label>
+            <div class="field">
+              <span class="label split">Grain <output id="grainAmountOut">45</output></span>
+              <input id="grainAmount" class="range" type="range" min="0" max="100" value="45" data-out="grainAmountOut" data-unit="" />
+            </div>
+            <div class="field">
+              <span class="label">Grain size</span>
+              <select id="grainSize" class="segmented"><option value="1">Fine</option><option value="2" selected>Medium</option><option value="3">Coarse</option><option value="4">Pushed</option></select>
+            </div>
+            <div class="field-row">
+              <div class="field">
+                <span class="label split">Halation <output id="grainHalationOut">0</output></span>
+                <input id="grainHalation" class="range" type="range" min="0" max="100" value="0" data-out="grainHalationOut" data-unit="" />
+              </div>
+              <div class="field">
+                <span class="label split">Vignette <output id="grainVignetteOut">15</output></span>
+                <input id="grainVignette" class="range" type="range" min="0" max="100" value="15" data-out="grainVignetteOut" data-unit="" />
+              </div>
+            </div>
+            <div class="field">
+              <span class="label split">Extra fade <output id="grainFadeOut">0</output></span>
+              <input id="grainFade" class="range" type="range" min="0" max="100" value="0" data-out="grainFadeOut" data-unit="" />
+            </div>
+            <div class="note">
+              <strong>Full resolution</strong>
+              <p>Each photo keeps its size, format and colour profile. 16-bit TIFFs stay 16-bit.</p>
+            </div>
+          </section>
+
+          <!-- Darkroom: Dust buster -->
+          <section class="settings" data-settings="dust">
+            <div class="field">
+              <span class="label">Speck size</span>
+              <select id="dustSize" class="segmented"><option value="small">Small</option><option value="medium" selected>Medium</option><option value="large">Large</option></select>
+            </div>
+            <div class="field">
+              <span class="label">Specks</span>
+              <select id="dustSpecks" class="segmented"><option value="both" selected>Light + dark</option><option value="light">Light</option><option value="dark">Dark</option></select>
+            </div>
+            <div class="field">
+              <span class="label split">Strength <output id="dustStrengthOut">60</output></span>
+              <input id="dustStrength" class="range" type="range" min="0" max="100" value="60" data-out="dustStrengthOut" data-unit="" />
+            </div>
+            <div class="note">
+              <strong>Scans of film and prints</strong>
+              <p>Light specks are dust on a negative scan; dark ones are dust on a print or slide. Edges, letters and real detail are left alone.</p>
+            </div>
+          </section>
 
           <!-- Image bench -->
           <section class="settings" data-settings="images">
@@ -663,6 +887,7 @@
         </footer>
       </aside>
     </main>
+    <script src="./darkroom.js"></script>
     <script src="./app.js"></script>
   </body>
 </html>
