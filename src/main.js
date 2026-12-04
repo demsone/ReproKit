@@ -3,6 +3,7 @@ const fs = require("node:fs/promises");
 const fsSync = require("node:fs");
 const path = require("node:path");
 const { execFile } = require("node:child_process");
+const { pathToFileURL } = require("node:url");
 const sharp = require("sharp");
 const exifr = require("exifr");
 const fontkit = require("fontkit");
@@ -168,9 +169,16 @@ function createMenu() {
   Menu.setApplicationMenu(Menu.buildFromTemplate(template));
 }
 
-app.whenReady().then(() => {
+app.whenReady().then(async () => {
   app.setName("ReproKit");
   washer.init(app.getPath("userData"));
+  // Glossary and Builder (ported from Style Foundry) are ES modules; their IPC is ready before the window.
+  try {
+    const styleFoundry = await import(pathToFileURL(path.join(__dirname, "stylefoundry", "bridge.js")).href);
+    await styleFoundry.register(ipcMain, { app, dialog, shell });
+  } catch (error) {
+    console.error("Style Foundry tools could not start:", error);
+  }
   createMenu();
   createWindow();
   app.on("activate", () => {
