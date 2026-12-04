@@ -2,6 +2,9 @@
    Washer (formerly a standalone SwiftUI app) lives here as tool WSH. */
 
 const ICON_PATHS = {
+  retouch: '<path d="M2.75 4.75H17.25V15.25H2.75V4.75Z"/><circle cx="9" cy="10" r="2.75"/><path d="M11 12L14 15"/>',
+  grain: '<path d="M2.75 4.75H17.25V15.25H2.75V4.75Z"/><path d="M6 8.5H6.01M9.5 11.5H9.51M13.5 8H13.51M12.5 12.5H12.51M7 12.25H7.01M10.5 7.5H10.51"/>',
+  dust: '<path d="M10 2.75V6.5M10 13.5V17.25M2.75 10H6.5M13.5 10H17.25"/><path d="M5.5 5.5L6.75 6.75M13.25 13.25L14.5 14.5M14.5 5.5L13.25 6.75M6.75 13.25L5.5 14.5"/>',
   "image-bench": '<path d="M2.75 5.75H14.25V16.25H2.75V5.75Z"/><path d="M5.75 2.75H17.25V13.25"/><path d="M2.75 14L6.25 10.5L8.75 13L10.5 11.25L14.25 15"/>',
   renamer: '<path d="M2.75 5.75H10.75M2.75 10H12.25M2.75 14.25H8.75"/><path d="M15.5 3.75V16.25M13.75 3.75H17.25M13.75 16.25H17.25"/>',
   palette: '<path d="M2.75 3.75H6.75V16.25H2.75V3.75Z"/><path d="M8 3.75H12V16.25H8V3.75Z"/><path d="M13.25 3.75H17.25V16.25H13.25V3.75Z"/><path d="M2.75 8.25H6.75M8 8.25H12M13.25 8.25H17.25"/>',
@@ -32,7 +35,7 @@ function icon(name) {
 }
 
 const GROUPS = [
-  { label: "Darkroom", tools: ["images", "washer", "contact", "metadata"] },
+  { label: "Darkroom", tools: ["editor", "images", "washer", "contact", "metadata", "grain", "dust"] },
   { label: "Design", tools: ["photocopy", "halftone", "paper", "dither", "duotone", "type", "palette"] },
   { label: "Dev", tools: ["rename", "handoff", "icons", "svgclean"] }
 ];
@@ -40,6 +43,9 @@ const GROUPS = [
 const IMAGE_CHIPS = ["JPG", "PNG", "TIFF", "HEIC", "WEBP", "AVIF"];
 
 const tools = [
+  { id: "editor", code: "RTC", icon: "retouch", name: "Retouch", isNew: true, title: "Fix a photograph", kicker: "Import, fix, compare, save", accept: "photos", action: "Fix", noun: "photo", drop: "Drop a photo to retouch", hint: "Refocus, sharpen, denoise, bust dust, recover tones, straighten, restore, upscale or make it print ready. Every fix is a new version you can compare; the original is never touched.", chips: ["JPG", "TIFF", "PNG", "HEIC", "RAW"] },
+  { id: "grain", code: "GRN", icon: "grain", name: "Grain & film", isNew: true, effect: true, title: "Give photos a film look", kicker: "Film stocks and grain", accept: "images", action: "Add grain", noun: "photo", perFile: true, drop: "Drop photos", hint: "A film stock's colour and contrast with real-looking grain, halation and vignette, at full resolution.", chips: ["JPG", "TIFF", "PNG"] },
+  { id: "dust", code: "DST", icon: "dust", name: "Dust buster", isNew: true, effect: true, title: "Clean dust off scans", kicker: "Specks, hairs and scratches", accept: "images", action: "Bust dust", noun: "scan", perFile: true, drop: "Drop film or print scans", hint: "Finds dust specks, hairs and small scratches and fills each from its surroundings, grain and all. Nothing is redrawn.", chips: ["TIFF", "JPG", "PNG"] },
   { id: "images", code: "IMG", icon: "image-bench", name: "Image bench", title: "Make web-ready exports", kicker: "Convert, compress, resize", accept: "images", action: "Process images", noun: "image", perFile: true, drop: "Drop images on the bench", hint: "Convert, compress and resize in one pass. Originals are never touched.", chips: IMAGE_CHIPS },
   { id: "contact", code: "SHT", icon: "contact-sheet", name: "Contact sheet", title: "Make a review sheet", kicker: "Photo selects", accept: "images", action: "Create sheet", noun: "frame", drop: "Drop a roll of frames", hint: "Drop a folder of scans or pick frames. They are laid out in film-strip frames with EXIF captions.", chips: ["JPG", "PNG", "TIFF", "WEBP"] },
   { id: "palette", code: "COL", icon: "palette", name: "Palette puller", title: "Extract colours from an image", kicker: "Colour sampling", accept: "images", action: "Pull palette", noun: "image", drop: "Drop one image to sample", hint: "One image at a time gives the cleanest swatches — copy-ready HEX, RGB and CSS variables.", chips: IMAGE_CHIPS },
@@ -60,6 +66,7 @@ const tools = [
 const TOOL_NUMBER = new Map(GROUPS.flatMap((group) => group.tools).map((id, index) => [id, String(index + 1).padStart(2, "0")]));
 
 const WASHER_EXTENSIONS = new Set(["jpg", "jpeg", "png", "heic", "heif", "tif", "tiff", "webp"]);
+const PHOTO_EXTENSIONS = new Set(["jpg", "jpeg", "png", "tif", "tiff", "webp", "heic", "heif", "avif", "nef", "nrw", "cr2", "cr3", "crw", "arw", "srf", "sr2", "raf", "orf", "rw2", "pef", "dng", "3fr", "iiq", "erf", "mos", "mrw", "x3f", "srw", "rwl"]);
 const BROWSER_IMAGES = new Set(["jpg", "jpeg", "png", "gif", "webp", "avif", "bmp"]);
 
 const filmStocks = [
@@ -123,6 +130,7 @@ const el = {
   sheetPreview: $("#sheetPreview"),
   sheetCaption: $("#sheetCaption"),
   washerView: $("#washerView"),
+  editorView: $("#editorView"),
   washerTally: $("#washerTally"),
   washerFileList: $("#washerFileList"),
   washerFilesMeta: $("#washerFilesMeta"),
@@ -259,6 +267,7 @@ function acceptedByTool(filePath, tool = activeTool()) {
   if (tool.accept === "washer") return WASHER_EXTENSIONS.has(extension(filePath));
   if (tool.accept === "art") return ["images", "svg"].includes(fileKind(filePath));
   if (tool.accept === "svg") return fileKind(filePath) === "svg";
+  if (tool.accept === "photos") return PHOTO_EXTENSIONS.has(extension(filePath));
   return fileKind(filePath) === tool.accept;
 }
 
@@ -363,11 +372,16 @@ async function addFiles(paths) {
   refreshFileInfo();
   if (tool.id === "washer") inspectWasherFiles();
   if (tool.id === "contact") loadContactCaptions();
+  if (tool.id === "editor") {
+    dr.current = fresh[0];
+    drOpen(fresh);
+  }
 }
 
 function removeFile(filePath) {
   if (state.busy) return;
   state.files = state.files.filter((item) => item !== filePath);
+  drForget([filePath]);
   state.fileStatuses.delete(filePath);
   state.washer.inspections.delete(filePath);
   state.washer.washes.delete(filePath);
@@ -379,7 +393,9 @@ function removeFile(filePath) {
 
 function clearAll() {
   if (state.busy) return;
+  const cleared = state.files;
   state.files = [];
+  drForget(cleared);
   state.fileStatuses.clear();
   state.fileSourceTool = "";
   state.resultCards = [];
@@ -395,7 +411,9 @@ function switchTool(toolId) {
   if (state.busy || toolId === state.activeTool) return;
   state.activeTool = toolId;
   const tool = activeTool();
+  const dropped = state.files.filter((filePath) => !acceptedByTool(filePath, tool));
   state.files = state.files.filter((filePath) => acceptedByTool(filePath, tool));
+  if (dropped.length) drForget(dropped);
   if (!state.files.length) state.fileSourceTool = "";
   state.fileStatuses.clear();
   state.resultCards = [];
@@ -406,6 +424,10 @@ function switchTool(toolId) {
   el.stage.scrollTo({ top: 0 });
   if (toolId === "washer") inspectWasherFiles();
   if (toolId === "contact") loadContactCaptions();
+  if (toolId === "editor") {
+    drLoadOnce();
+    if (state.files.length) drOpen(state.files);
+  }
 }
 
 /* ---------- Rail ---------- */
@@ -473,12 +495,14 @@ function renderStage() {
   el.dropZone.hidden = washerMissing || hasFiles;
   el.dropStrip.hidden = washerMissing || !hasFiles;
 
-  const showJob = hasFiles && !["contact", "washer"].includes(tool.id);
+  const showJob = hasFiles && !["contact", "washer", "editor"].includes(tool.id);
   el.jobPanel.hidden = !showJob;
   el.sheetPanel.hidden = !(hasFiles && tool.id === "contact");
   el.washerView.hidden = !(hasFiles && tool.id === "washer" && !washerMissing);
 
-  const showResults = tool.id === "washer" ? false : tool.id === "contact" ? !hasFiles || state.resultCards.length > 0 : true;
+  el.editorView.hidden = !(hasFiles && tool.id === "editor");
+  el.stage.classList.toggle("editing", hasFiles && tool.id === "editor");
+  const showResults = tool.id === "washer" || tool.id === "editor" ? false : tool.id === "contact" ? !hasFiles || state.resultCards.length > 0 : true;
   el.resultsPanel.hidden = !showResults;
   el.resultsPanel.classList.toggle("grow", hasFiles && tool.id !== "contact");
 
@@ -486,6 +510,7 @@ function renderStage() {
   if (showJob) renderJobList(tool);
   if (tool.id === "contact" && hasFiles) renderContactPreview();
   if (tool.id === "washer" && hasFiles && !washerMissing) renderWasher();
+  if (tool.id === "editor" && hasFiles) renderEditor();
   renderResults();
 }
 
@@ -496,7 +521,7 @@ function renderDropStrip(tool) {
     el.stripText.replaceChildren(`${plural(state.files.length, "frame")} from`, h("span", { class: "mono" }, dirs.length === 1 ? tildify(dirs[0]) : `${dirs.length} folders`));
     el.addMoreButton.textContent = "Add frames…";
   } else {
-    const noun = tool.accept === "images" || tool.accept === "washer" || tool.accept === "art" ? "images" : tool.accept === "svg" ? "SVGs" : tool.accept === "fonts" ? "fonts" : "files";
+    const noun = tool.accept === "photos" ? "photos" : tool.accept === "images" || tool.accept === "washer" || tool.accept === "art" ? "images" : tool.accept === "svg" ? "SVGs" : tool.accept === "fonts" ? "fonts" : "files";
     el.stripText.textContent = `Drop more ${noun} here, or`;
     el.addMoreButton.textContent = "Choose files…";
   }
@@ -620,6 +645,8 @@ function renderTicket() {
     el.resetOutputButton.hidden = true;
   }
   el.openOutputButton.disabled = tool.id === "washer" && !state.washerOutputDir;
+  $("#saveToField").hidden = tool.id === "editor";
+  if (tool.id === "editor") renderEditorTicket();
 
   const isDdnc = $("#imagePreset").value === "ddnc-shop";
   $("#ddncOrientationField").hidden = !isDdnc;
@@ -670,6 +697,18 @@ function runButtonLabel(tool) {
 
 function renderTicketFoot(tool) {
   const n = state.files.length;
+  if (tool.id === "editor") {
+    const foot = drFootState();
+    el.stopButton.hidden = true;
+    el.runButton.hidden = false;
+    el.runProgress.hidden = true;
+    el.runButton.disabled = foot.disabled;
+    el.runButton.textContent = foot.label;
+    el.runButton.dataset.mode = "run";
+    setRunLine(foot.left, foot.right, drRunning().length ? "running" : n ? "ready" : "");
+    el.ticketHint.textContent = "⌘↵ fix · versions are kept until you quit";
+    return;
+  }
   const washerMissing = tool.id === "washer" && state.exif.checked && !state.exif.found;
   el.stopButton.hidden = true;
   el.runButton.hidden = false;
@@ -1456,6 +1495,8 @@ const EFFECT_OPTIONS = {
   halftone: () => ({ mode: $("#htMode").value, shape: $("#htShape").value, cell: num("#htCell"), angle: num("#htAngle"), ink: $("#htInk").value, paper: $("#htPaper").value, format: $("#htFormat").value }),
   paper: () => ({ inks: [$("#inkOne").value, $("#inkTwo").value, $("#inkThree").value].filter((ink) => ink && ink !== "none"), screen: $("#paperScreen").value, paper: $("#paperStock").value, misregistration: num("#paperMisreg"), bleed: num("#paperBleed"), texture: num("#paperTexture"), grain: num("#paperGrain") }),
   dither: () => ({ algorithm: $("#ditherAlgorithm").value, palette: $("#ditherPalette").value, pixel: num("#ditherPixel"), dark: $("#ditherDark").value, light: $("#ditherLight").value }),
+  grain: () => ({ look: $("#grainLook").value, grain: num("#grainAmount"), size: num("#grainSize"), halation: num("#grainHalation"), vignette: num("#grainVignette"), fade: num("#grainFade") }),
+  dust: () => ({ size: $("#dustSize").value, specks: $("#dustSpecks").value, strength: num("#dustStrength") }),
   duotone: () => ({ preset: $("#duoPreset").value === "custom" ? "" : $("#duoPreset").value, dark: $("#duoDark").value, light: $("#duoLight").value, contrast: num("#duoContrast") })
 };
 
@@ -1521,7 +1562,7 @@ async function runEffect() {
         return;
       }
       ok += 1;
-      const png = item.outputs.find((file) => file.endsWith(".png"));
+      const png = item.outputs.find((file) => /\.(png|jpe?g)$/i.test(file));
       const preview = png ? h("img", { class: "effect-preview", src: `${fileUrl(png)}?t=${Date.now()}`, alt: "", loading: "lazy" }) : null;
       cards.push(
         resultCard({
@@ -1583,7 +1624,7 @@ async function runSvgClean() {
   return { ok, failed: response.results.length - ok };
 }
 
-const RUNNERS = { images: runImages, rename: runRename, palette: runPalette, type: runType, contact: runContact, metadata: runMetadata, handoff: runHandoff, washer: runWasher, photocopy: runEffect, halftone: runEffect, paper: runEffect, dither: runEffect, duotone: runEffect, icons: runIcons, svgclean: runSvgClean };
+const RUNNERS = { images: runImages, rename: runRename, palette: runPalette, type: runType, contact: runContact, metadata: runMetadata, handoff: runHandoff, washer: runWasher, photocopy: runEffect, halftone: runEffect, paper: runEffect, dither: runEffect, duotone: runEffect, grain: runEffect, dust: runEffect, icons: runIcons, svgclean: runSvgClean };
 
 let tickTimer = null;
 
@@ -1592,6 +1633,10 @@ async function runActiveTool() {
   if (el.runButton.dataset.mode === "reveal" && tool.id === "washer") {
     const first = state.files.map((filePath) => state.washer.washes.get(filePath)).find((item) => item?.ok);
     if (first) window.reprokit.revealPath(first.outputPath);
+    return;
+  }
+  if (tool.id === "editor") {
+    if (!el.runButton.disabled) drRun();
     return;
   }
   if (state.busy || state.files.length === 0) return;
@@ -1778,6 +1823,8 @@ window.reprokit.onMenuCommand((command) => {
 hydrateIcons();
 populateFilmSelect();
 buildSegments();
+drBindTicket();
+if (state.activeTool === "editor") drLoadOnce();
 syncRange();
 renderJobNumber();
 updateRenamePreview();

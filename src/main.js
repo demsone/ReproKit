@@ -11,14 +11,17 @@ const PDFDocument = require("pdfkit");
 const archiver = require("archiver");
 const washer = require("./washer");
 const { Worker } = require("node:worker_threads");
-const { EFFECTS } = require("./effects");
+const { EFFECTS, PHOTO_EXT, photoFormat } = require("./effects");
 const devtools = require("./devtools");
+const darkroom = require("./darkroom/editor");
 
 const IMAGE_EXTENSIONS = new Set([".jpg", ".jpeg", ".png", ".gif", ".tif", ".tiff", ".bmp", ".avif", ".heic", ".heif", ".webp"]);
 const FONT_EXTENSIONS = new Set([".otf", ".ttf", ".woff", ".woff2"]);
 const CONVERTIBLE_FONT_EXTENSIONS = new Set([".otf", ".ttf"]);
 const JSON_EXTENSIONS = new Set([".json"]);
 const SVG_EXTENSIONS = new Set([".svg"]);
+const RAW_EXTENSIONS = new Set([".nef", ".nrw", ".cr2", ".cr3", ".crw", ".arw", ".srf", ".sr2", ".raf", ".orf", ".rw2", ".pef", ".dng", ".3fr", ".iiq", ".erf", ".mos", ".mrw", ".x3f", ".srw", ".rwl"]);
+const PHOTO_EXTENSIONS = new Set([".jpg", ".jpeg", ".png", ".tif", ".tiff", ".webp", ".heic", ".heif", ".avif", ...RAW_EXTENSIONS]);
 const DOC_EXTENSIONS = new Set([".pdf", ".txt", ".md", ".doc", ".docx", ".rtf"]);
 const FRAME_INSETS = {
   left: 0.025,
@@ -199,6 +202,7 @@ function isSupportedForKind(filePath, kind) {
   if (kind === "images") return isImage(filePath);
   if (kind === "art") return isImage(filePath) || isSvg(filePath);
   if (kind === "svg") return isSvg(filePath);
+  if (kind === "photos") return PHOTO_EXTENSIONS.has(path.extname(filePath).toLowerCase());
   if (kind === "fonts") return isFont(filePath);
   if (kind === "json") return isJson(filePath);
   return true;
@@ -927,6 +931,8 @@ ipcMain.handle("select-files", async (_event, options = {}) => {
           ? [...SVG_EXTENSIONS]
           : options.kind === "art"
           ? [...IMAGE_EXTENSIONS, ...SVG_EXTENSIONS]
+          : options.kind === "photos"
+          ? [...PHOTO_EXTENSIONS]
           : options.kind === "json"
             ? [...JSON_EXTENSIONS]
             : [...IMAGE_EXTENSIONS, ...SVG_EXTENSIONS, ...FONT_EXTENSIONS, ...JSON_EXTENSIONS, ...DOC_EXTENSIONS];
@@ -1135,7 +1141,7 @@ ipcMain.handle("apply-effect", async (_event, payload) => {
     const started = Date.now();
     try {
       const baseName = `${path.parse(filePath).name}-${effect.suffix}`;
-      const target = await uniquePath(outputDir, baseName, ".png");
+      const target = await uniquePath(outputDir, baseName, effect.photo ? PHOTO_EXT[photoFormat(filePath)] : ".png");
       const outputPath = effect.base ? target.replace(/\.png$/, "") : target;
       const result = await runEffectJob({ effect: payload.effect, filePath, outputPath, options });
       const outputs = result.outputs || [result.outputPath];
@@ -1147,6 +1153,9 @@ ipcMain.handle("apply-effect", async (_event, payload) => {
   }
   return { outputDir, results };
 });
+
+// Darkroom Retouch editor (ported from Director): its own session, jobs and image services.
+darkroom.register(ipcMain, { app, dialog, shell, BrowserWindow, effect: (effect, filePath, outputPath, options) => runEffectJob({ effect, filePath, outputPath, options }) });
 
 // Dev tools: Icon maker and SVG cleaner.
 ipcMain.handle("make-icons", async (_event, payload) => {
