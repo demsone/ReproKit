@@ -6,6 +6,7 @@ contextBridge.exposeInMainWorld("reprokit", {
   selectFolder: () => ipcRenderer.invoke("select-folder"),
   getDefaultOutput: () => ipcRenderer.invoke("get-default-output"),
   processImages: (payload) => ipcRenderer.invoke("process-images", payload),
+  applyEffect: (payload) => ipcRenderer.invoke("apply-effect", payload),
   extractPalette: (payload) => ipcRenderer.invoke("extract-palette", payload),
   inspectImages: (payload) => ipcRenderer.invoke("inspect-images", payload),
   fileInfo: (payload) => ipcRenderer.invoke("file-info", payload),

@@ -10,11 +10,14 @@ const { createFont } = require("fonteditor-core");
 const PDFDocument = require("pdfkit");
 const archiver = require("archiver");
 const washer = require("./washer");
+const { Worker } = require("node:worker_threads");
+const { EFFECTS } = require("./effects");
 
 const IMAGE_EXTENSIONS = new Set([".jpg", ".jpeg", ".png", ".gif", ".tif", ".tiff", ".bmp", ".avif", ".heic", ".heif", ".webp"]);
 const FONT_EXTENSIONS = new Set([".otf", ".ttf", ".woff", ".woff2"]);
 const CONVERTIBLE_FONT_EXTENSIONS = new Set([".otf", ".ttf"]);
 const JSON_EXTENSIONS = new Set([".json"]);
+const SVG_EXTENSIONS = new Set([".svg"]);
 const DOC_EXTENSIONS = new Set([".pdf", ".txt", ".md", ".doc", ".docx", ".rtf"]);
 const FRAME_INSETS = {
   left: 0.025,
@@ -187,8 +190,13 @@ function isJson(filePath) {
   return JSON_EXTENSIONS.has(path.extname(filePath).toLowerCase());
 }
 
+function isSvg(filePath) {
+  return SVG_EXTENSIONS.has(path.extname(filePath).toLowerCase());
+}
+
 function isSupportedForKind(filePath, kind) {
   if (kind === "images") return isImage(filePath);
+  if (kind === "art") return isImage(filePath) || isSvg(filePath);
   if (kind === "fonts") return isFont(filePath);
   if (kind === "json") return isJson(filePath);
   return true;
@@ -913,9 +921,11 @@ ipcMain.handle("select-files", async (_event, options = {}) => {
       ? [...FONT_EXTENSIONS]
       : options.kind === "images"
         ? [...IMAGE_EXTENSIONS]
-        : options.kind === "json"
-          ? [...JSON_EXTENSIONS]
-          : [...IMAGE_EXTENSIONS, ...FONT_EXTENSIONS, ...JSON_EXTENSIONS, ...DOC_EXTENSIONS];
+        : options.kind === "art"
+          ? [...IMAGE_EXTENSIONS, ...SVG_EXTENSIONS]
+          : options.kind === "json"
+            ? [...JSON_EXTENSIONS]
+            : [...IMAGE_EXTENSIONS, ...SVG_EXTENSIONS, ...FONT_EXTENSIONS, ...JSON_EXTENSIONS, ...DOC_EXTENSIONS];
   const result = await dialog.showOpenDialog(mainWindow, {
     title: options.title || "Choose files",
     properties: ["openFile", "openDirectory", "multiSelections"],
@@ -1088,6 +1098,50 @@ ipcMain.handle("create-handoff-pack", async (_event, payload) => {
   const zipPath = await uniquePath(outputDir, name, ".zip");
   await zipDirectory(packDir, zipPath);
   return { ok: true, outputPath: zipPath, folderPath: packDir };
+});
+
+// Studio Toolbox effects (Photocopy Hell, Halftone, Paper this, Dither, Duotone).
+// Each one runs in a worker thread; if a worker cannot start, it runs here instead.
+function runEffectJob(job) {
+  return new Promise((resolve, reject) => {
+    let worker;
+    try {
+      worker = new Worker(path.join(__dirname, "effects-worker.js"), { workerData: job });
+    } catch {
+      EFFECTS[job.effect].run(job.filePath, job.outputPath, job.options).then(resolve, reject);
+      return;
+    }
+    worker.once("message", (message) => (message.ok ? resolve(message.result) : reject(new Error(message.error))));
+    worker.once("error", reject);
+    worker.once("exit", (code) => {
+      if (code !== 0) reject(new Error(`Effect stopped (code ${code})`));
+    });
+  });
+}
+
+ipcMain.handle("apply-effect", async (_event, payload) => {
+  const effect = EFFECTS[payload.effect];
+  if (!effect) return { results: [], error: "Unknown effect" };
+  const files = (payload.files || []).filter((filePath) => isImage(filePath) || isSvg(filePath));
+  const outputDir = payload.outputDir || (await defaultOutputFolder());
+  const options = payload.options || {};
+  await fs.mkdir(outputDir, { recursive: true });
+  const results = [];
+  for (const filePath of files) {
+    const started = Date.now();
+    try {
+      const baseName = `${path.parse(filePath).name}-${effect.suffix}`;
+      const target = await uniquePath(outputDir, baseName, ".png");
+      const outputPath = effect.base ? target.replace(/\.png$/, "") : target;
+      const result = await runEffectJob({ effect: payload.effect, filePath, outputPath, options });
+      const outputs = result.outputs || [result.outputPath];
+      const after = (await Promise.all(outputs.map((file) => fs.stat(file).then((st) => st.size, () => 0)))).reduce((a, b) => a + b, 0);
+      results.push({ inputPath: filePath, ok: true, outputPath: result.outputPath, outputs, width: result.width, height: result.height, after, ms: Date.now() - started });
+    } catch (error) {
+      results.push({ inputPath: filePath, ok: false, error: error.message || "Effect failed" });
+    }
+  }
+  return { outputDir, results };
 });
 
 ipcMain.handle("write-metadata", async (_event, payload) => {
