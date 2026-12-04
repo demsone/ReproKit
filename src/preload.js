@@ -1,6 +1,15 @@
 const { contextBridge, ipcRenderer, webUtils } = require("electron");
 
+const themeArg = process.argv.find((arg) => arg.startsWith("--reprokit-theme="));
+
 contextBridge.exposeInMainWorld("reprokit", {
+  initialTheme: themeArg ? themeArg.split("=")[1] : "dark",
+  setTheme: (theme) => ipcRenderer.invoke("set-theme", theme),
+  onThemeChange: (callback) => {
+    const listener = (_event, theme) => callback(theme);
+    ipcRenderer.on("theme-changed", listener);
+    return () => ipcRenderer.removeListener("theme-changed", listener);
+  },
   selectFiles: (options) => ipcRenderer.invoke("select-files", options),
   expandPaths: (payload) => ipcRenderer.invoke("expand-paths", payload),
   selectFolder: () => ipcRenderer.invoke("select-folder"),

@@ -5,6 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' file: data:; font-src 'self' file: data:;" />
     <title>ReproKit</title>
+    <script src="./theme-boot.js"></script>
     <link rel="stylesheet" href="./styles.css" />
   </head>
   <body>
@@ -29,7 +30,10 @@
         <div class="tool-list" id="toolList"></div>
         <footer class="rail-foot">
           <span class="tool-status" id="railExif"><i class="dot"></i><span>Checking ExifTool…</span></span>
-          <small>v2.0 · Entero Tools</small>
+          <div class="rail-foot-row">
+            <small>v2.0 · Entero Tools</small>
+            <button class="theme-toggle" id="themeToggle" type="button" title="Switch appearance (also in View › Appearance)">Light mode</button>
+          </div>
         </footer>
       </nav>
 
