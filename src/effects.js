@@ -132,68 +132,59 @@ function lumaToRgb(plane, width, height, tint = [255, 255, 255], ink = [0, 0, 0]
 }
 
 // ------------------------------------------------------------ Photocopy Hell
+// The copier engine lives in renderer/xerox-core.js so the live preview and the export
+// run exactly the same code on exactly the same pixels. The copy is made at the copier's
+// own resolution and scaled up with hard pixels, like a real machine.
 
-const COPY_PAPERS = { white: [246, 244, 238], grey: [222, 222, 218], warm: [240, 230, 208], pink: [245, 214, 216], yellow: [246, 232, 160] };
+const XeroxCore = require("./renderer/xerox-core");
+
+const COPY_PAPERS = { white: [255, 255, 255], grey: [222, 222, 218], warm: [240, 230, 208], pink: [245, 214, 216], yellow: [246, 232, 160] };
+const COPY_INK = [12, 12, 12];
+const COPY_RESOLUTIONS = { fine: 2200, medium: 1500, coarse: 900 };
+
+function copyResolution(name) {
+  return COPY_RESOLUTIONS[name] || COPY_RESOLUTIONS.medium;
+}
+
+// Greyscale source at the copier resolution. Used by the export and by the preview IPC.
+async function loadCopySource(filePath, resolution = "medium") {
+  const isSvg = /\.svg$/i.test(filePath);
+  const img = sharp(filePath, { unlimited: true, limitInputPixels: false, ...(isSvg ? { density: 300 } : {}) }).rotate();
+  const meta = await img.metadata();
+  const orient = (meta.orientation || 1) >= 5;
+  const fullW = orient ? meta.height : meta.width;
+  const fullH = orient ? meta.width : meta.height;
+  const side = copyResolution(resolution);
+  const { data, info } = await img
+    .resize({ width: side, height: side, fit: "inside", withoutEnlargement: true })
+    .flatten({ background: "#ffffff" })
+    .greyscale()
+    .raw()
+    .toBuffer({ resolveWithObject: true });
+  return { data: new Uint8Array(data.buffer, data.byteOffset, info.width * info.height), width: info.width, height: info.height, fullWidth: fullW || info.width, fullHeight: fullH || info.height };
+}
 
 async function photocopy(filePath, outputPath, options = {}) {
-  const generations = clamp(Math.round(Number(options.generations) || 3), 1, 8);
-  const contrast = clamp((Number(options.contrast) || 60) / 100);
-  const toner = clamp((Number(options.toner) || 40) / 100);
-  const skew = clamp(Number(options.skew) || 0, -6, 6);
+  const src = await loadCopySource(filePath, options.resolution);
+  const { width, height } = src;
+  const luma = new Float32Array(width * height);
+  for (let i = 0; i < luma.length; i += 1) luma[i] = src.data[i] / 255;
+  const plane = XeroxCore.run(luma, width, height, options);
   const paper = COPY_PAPERS[options.paper] || COPY_PAPERS.white;
-  const { data, width, height } = await loadRgb(filePath, Number(options.maxSide) || 2400);
-  const rand = rng(Number(options.seed) || 11);
-  let plane = toLuma(data, width, height);
-  const unit = Math.max(1, Math.min(width, height) / 900);
-
-  for (let g = 0; g < generations; g += 1) {
-    plane = blurPlane(plane, width, height, 0.6 * unit, 1);
-    const steep = 2 + contrast * 10;
-    const mid = 0.52 - 0.04 * g;
-    for (let i = 0; i < plane.length; i += 1) plane[i] = 1 / (1 + Math.exp(-steep * (plane[i] - mid)));
-    addGrain(plane, 0.05 + toner * 0.12, 17 + g);
-    // copier drift: each pass shifts a hair
-    plane = shiftPlane(plane, width, height, (rand() - 0.5) * unit, (rand() - 0.5) * unit, 1);
+  const rgb = lumaToRgb(plane, width, height, paper, COPY_INK);
+  // Back up to the original size (capped), keeping the copier's hard pixels.
+  const scale = Math.min(Math.max(src.fullWidth, src.fullHeight), 6000) / Math.max(width, height);
+  const outW = Math.max(width, Math.round(width * scale));
+  const outH = Math.max(height, Math.round(height * scale));
+  let img = sharp(Buffer.from(rgb.buffer), { raw: { width, height, channels: 3 } }).resize(outW, outH, { kernel: "nearest" });
+  const skew = clamp(Number(options.skew) || 0, -6, 6);
+  if (skew) {
+    const buffer = await img.png().toBuffer();
+    img = sharp(buffer).rotate(skew, { background: rgbToHex(paper) });
   }
-
-  // toner speckle, drum streaks and dark edges where the lid did not close
-  const speckles = Math.round(width * height * toner * 0.0009);
-  for (let s = 0; s < speckles; s += 1) {
-    const cx = Math.floor(rand() * width);
-    const cy = Math.floor(rand() * height);
-    const r = Math.max(1, Math.round(rand() * 1.6 * unit));
-    for (let y = -r; y <= r; y += 1) for (let x = -r; x <= r; x += 1) {
-      if (x * x + y * y > r * r) continue;
-      const px = cx + x;
-      const py = cy + y;
-      if (px >= 0 && py >= 0 && px < width && py < height) plane[py * width + px] *= 0.15;
-    }
-  }
-  if (options.streaks !== false) {
-    const streakCount = 2 + Math.round(toner * 6);
-    for (let s = 0; s < streakCount; s += 1) {
-      const x0 = Math.floor(rand() * width);
-      const w = Math.max(1, Math.round((0.5 + rand() * 2.5) * unit));
-      const depth = 0.15 + rand() * 0.4 * (0.4 + toner);
-      for (let y = 0; y < height; y += 1) {
-        const fade = 0.6 + 0.4 * Math.sin(y / (40 * unit) + s);
-        for (let x = x0; x < Math.min(width, x0 + w); x += 1) plane[y * width + x] *= 1 - depth * fade;
-      }
-    }
-  }
-  if (options.edges !== false) {
-    const band = Math.round(Math.min(width, height) * 0.06);
-    for (let y = 0; y < height; y += 1) for (let x = 0; x < width; x += 1) {
-      const d = Math.min(x, y, width - 1 - x, height - 1 - y);
-      if (d < band) plane[y * width + x] *= 0.35 + 0.65 * (d / band) ** 0.6 + (rand() - 0.5) * 0.15;
-    }
-  }
-
-  const rgb = lumaToRgb(plane, width, height, paper, [18, 18, 16]);
-  let img = sharp(Buffer.from(rgb), { raw: { width, height, channels: 3 } });
-  if (skew) img = img.rotate(skew, { background: rgbToHex(paper) });
   await img.png({ compressionLevel: 9 }).toFile(outputPath);
-  return { outputPath, width, height };
+  const meta = await sharp(outputPath).metadata();
+  return { outputPath, width: meta.width, height: meta.height };
 }
 
 // ------------------------------------------------------------ Halftone
@@ -935,4 +926,4 @@ const EFFECTS = {
   dust: { run: dustBuster, suffix: "dusted", photo: true }
 };
 
-module.exports = { EFFECTS, FILM_LOOKS, photoFormat, PHOTO_EXT, SPOT_INKS, PAPERS, DITHER_PALETTES, DUOTONE_PRESETS, COPY_PAPERS };
+module.exports = { EFFECTS, loadCopySource, FILM_LOOKS, photoFormat, PHOTO_EXT, SPOT_INKS, PAPERS, DITHER_PALETTES, DUOTONE_PRESETS, COPY_PAPERS };

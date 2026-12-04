@@ -109,6 +109,26 @@
           </div>
         </section>
 
+        <!-- Photocopy Hell live preview -->
+        <section class="panel copy-panel" id="copyPanel" hidden>
+          <header class="panel-head">
+            <h2>Copy preview</h2>
+            <span class="copy-head-actions">
+              <span class="copy-pager" id="copyPager" hidden>
+                <button class="btn quiet small" id="copyPrev" type="button" aria-label="Previous image">‹</button>
+                <span class="panel-meta" id="copyPagerText"></span>
+                <button class="btn quiet small" id="copyNext" type="button" aria-label="Next image">›</button>
+              </span>
+              <button class="btn quiet small" id="copyReseed" type="button" title="New toner noise, same settings">New noise</button>
+              <button class="btn quiet small" id="copyHold" type="button" title="Hold to see the original">Hold for original</button>
+            </span>
+          </header>
+          <div class="copy-stage" id="copyStage">
+            <canvas id="copyCanvas" class="copy-canvas"></canvas>
+            <p class="copy-status" id="copyStatus"></p>
+          </div>
+        </section>
+
         <!-- Washer -->
         <section class="washer-view" id="washerView" hidden>
           <div class="tally" id="washerTally"></div>
@@ -489,28 +509,41 @@
               <input id="copyGenerations" class="range" type="range" min="1" max="8" value="3" data-out="copyGenerationsOut" data-unit="" />
             </div>
             <div class="field">
-              <span class="label split">Contrast <output id="copyContrastOut">60</output></span>
-              <input id="copyContrast" class="range" type="range" min="0" max="100" value="60" data-out="copyContrastOut" data-unit="" />
+              <span class="label split">Darkness <output id="copyDarknessOut">50</output></span>
+              <input id="copyDarkness" class="range" type="range" min="0" max="100" value="50" data-out="copyDarknessOut" data-unit="" />
             </div>
             <div class="field">
-              <span class="label split">Toner mess <output id="copyTonerOut">40</output></span>
-              <input id="copyToner" class="range" type="range" min="0" max="100" value="40" data-out="copyTonerOut" data-unit="" />
+              <span class="label split">Contrast <output id="copyContrastOut">70</output></span>
+              <input id="copyContrast" class="range" type="range" min="0" max="100" value="70" data-out="copyContrastOut" data-unit="" />
             </div>
             <div class="field">
-              <span class="label split">Skew <output id="copySkewOut">1°</output></span>
-              <input id="copySkew" class="range" type="range" min="-6" max="6" value="1" data-out="copySkewOut" data-unit="°" />
+              <span class="label split">Grit <output id="copyGritOut">55</output></span>
+              <input id="copyGrit" class="range" type="range" min="0" max="100" value="55" data-out="copyGritOut" data-unit="" />
+            </div>
+            <div class="field">
+              <span class="label split">Smear <output id="copySoftnessOut">35</output></span>
+              <input id="copySoftness" class="range" type="range" min="0" max="100" value="35" data-out="copySoftnessOut" data-unit="" />
+            </div>
+            <div class="field">
+              <span class="label">Copier resolution</span>
+              <select id="copyResolution" class="segmented"><option value="coarse">Coarse</option><option value="medium" selected>Medium</option><option value="fine">Fine</option></select>
+            </div>
+            <div class="field">
+              <span class="label split">Skew <output id="copySkewOut">0°</output></span>
+              <input id="copySkew" class="range" type="range" min="-6" max="6" value="0" data-out="copySkewOut" data-unit="°" />
             </div>
             <div class="field">
               <span class="label">Paper</span>
               <select id="copyPaper" class="segmented"><option value="white" selected>White</option><option value="grey">Grey</option><option value="warm">Warm</option><option value="pink">Pink</option><option value="yellow">Yellow</option></select>
             </div>
             <div class="checks">
+              <label class="check"><input id="copySpecks" type="checkbox" checked /><span class="box"></span>Toner specks</label>
               <label class="check"><input id="copyStreaks" type="checkbox" checked /><span class="box"></span>Drum streaks</label>
-              <label class="check"><input id="copyEdges" type="checkbox" checked /><span class="box"></span>Dark edges</label>
+              <label class="check"><input id="copyEdges" type="checkbox" /><span class="box"></span>Dark edges</label>
             </div>
             <div class="note">
               <strong>Photocopy Hell</strong>
-              <p>Each generation is another trip through the copier: blacks crush, greys drop out and the toner gets messier. Saved as PNG beside your other exports.</p>
+              <p>Edit on the preview; nothing is saved until you export. The export runs the same copier at full size, so it matches what you see. Each generation is another trip through the machine.</p>
             </div>
           </section>
 
@@ -887,6 +920,7 @@
         </footer>
       </aside>
     </main>
+    <script src="./xerox-core.js"></script>
     <script src="./darkroom.js"></script>
     <script src="./app.js"></script>
   </body>

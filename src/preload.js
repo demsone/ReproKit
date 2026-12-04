@@ -7,6 +7,7 @@ contextBridge.exposeInMainWorld("reprokit", {
   getDefaultOutput: () => ipcRenderer.invoke("get-default-output"),
   processImages: (payload) => ipcRenderer.invoke("process-images", payload),
   applyEffect: (payload) => ipcRenderer.invoke("apply-effect", payload),
+  copySource: (payload) => ipcRenderer.invoke("copy-source", payload),
   makeIcons: (payload) => ipcRenderer.invoke("make-icons", payload),
   cleanSvg: (payload) => ipcRenderer.invoke("clean-svg", payload),
   darkroom: (channel, payload) => ipcRenderer.invoke(`darkroom-${channel}`, payload),

@@ -1470,3 +1470,35 @@ select.segmented { display: none; }
 .textarea { width: 100%; padding: 8px 10px; border: 1px solid var(--line); border-radius: 4px; color: var(--ink); background: var(--sunken); font: inherit; font-size: 12px; resize: vertical; outline: none; }
 .textarea:focus { border-color: var(--cyan); }
 .textarea::placeholder { color: var(--dim); }
+
+/* ---------- Photocopy Hell live preview ---------- */
+.copy-panel { flex: 1 0 420px; }
+.copy-head-actions { display: flex; align-items: center; gap: 6px; }
+.copy-pager { display: inline-flex; align-items: center; gap: 6px; }
+.copy-stage {
+  position: relative;
+  display: flex;
+  flex: 1;
+  align-items: center;
+  justify-content: center;
+  min-height: 0;
+  padding: 18px;
+  overflow: hidden;
+}
+.copy-canvas {
+  display: block;
+  max-width: 100%;
+  max-height: 100%;
+  box-shadow: 0 1px 0 rgba(232, 216, 184, 0.06);
+}
+.copy-status {
+  position: absolute;
+  right: 14px;
+  bottom: 10px;
+  margin: 0;
+  font-family: var(--mono);
+  font-size: 10px;
+  letter-spacing: 0.6px;
+  text-transform: uppercase;
+  color: var(--muted, #8a8a80);
+}

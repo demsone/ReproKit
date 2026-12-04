@@ -51,7 +51,7 @@ const tools = [
   { id: "palette", code: "COL", icon: "palette", name: "Palette puller", title: "Extract colours from an image", kicker: "Colour sampling", accept: "images", action: "Pull palette", noun: "image", drop: "Drop one image to sample", hint: "One image at a time gives the cleanest swatches — copy-ready HEX, RGB and CSS variables.", chips: IMAGE_CHIPS },
   { id: "metadata", code: "EXF", icon: "metadata", name: "Metadata", title: "Inspect or write film-scan data", kicker: "EXIF and film notes", accept: "images", action: "Inspect images", noun: "image", drop: "Drop scans or exports", hint: "Read camera details, or write camera, lens, film, ISO and exposure into the files.", chips: ["JPG", "TIFF", "PNG", "HEIC"] },
   { id: "washer", code: "WSH", icon: "washer", name: "Washer", isNew: true, title: "Wash metadata out of images", kicker: "Inspect and strip hidden data", accept: "washer", action: "Wash files", noun: "file", perFile: true, drop: "Drop images to wash", hint: "Washer reads every hidden tag first. Nothing changes until you wash.", chips: ["JPG", "PNG", "HEIC", "TIFF", "WEBP"] },
-  { id: "photocopy", code: "XRX", icon: "photocopy", name: "Photocopy Hell", isNew: true, effect: true, title: "Run it through a tired copier", kicker: "Xerox and toner", accept: "art", action: "Make copies", noun: "image", perFile: true, drop: "Drop images to photocopy", hint: "Crushed blacks, toner specks, drum streaks and dark edges. More generations, more damage.", chips: ["JPG", "PNG", "TIFF", "SVG"] },
+  { id: "photocopy", code: "XRX", icon: "photocopy", name: "Photocopy Hell", isNew: true, effect: true, title: "Run it through a tired copier", kicker: "Xerox and toner", accept: "art", action: "Export copies", noun: "image", perFile: true, drop: "Drop images to photocopy", hint: "Tune the copy live on the bench, then export. Crushed blacks, toner grit, drum streaks. More generations, more damage.", chips: ["JPG", "PNG", "TIFF", "SVG"] },
   { id: "halftone", code: "HTN", icon: "halftone", name: "Halftone", isNew: true, effect: true, title: "Turn tones into dots", kicker: "Halftone screens", accept: "art", action: "Make halftone", noun: "image", perFile: true, drop: "Drop images to screen", hint: "One ink or CMYK, with dot, square or line screens. SVG output keeps every dot vector.", chips: ["JPG", "PNG", "TIFF", "SVG"] },
   { id: "paper", code: "INK", icon: "paper-print", name: "Paper this", isNew: true, effect: true, title: "Print it in spot colour", kicker: "Riso, letterpress, screenprint", accept: "art", action: "Print it", noun: "image", perFile: true, drop: "Drop artwork or vectors", hint: "Splits the art into up to three inks, then prints them off-register with ink bleed and paper texture.", chips: ["SVG", "PNG", "JPG", "TIFF"] },
   { id: "dither", code: "DTH", icon: "dither", name: "Dither", isNew: true, effect: true, title: "Dither to a tiny palette", kicker: "1-bit and retro palettes", accept: "art", action: "Dither", noun: "image", perFile: true, drop: "Drop images to dither", hint: "Atkinson, Floyd–Steinberg or ordered dithering into 1-bit or a small palette, with chunky pixels if you want them.", chips: ["JPG", "PNG", "TIFF", "SVG"] },
@@ -98,7 +98,8 @@ const state = {
   exif: { found: false, checked: false, version: "", dir: "", path: "", looked: [] },
   washer: { inspections: new Map(), washes: new Map(), selected: "", filter: "all", inspecting: false },
   thumbs: new Map(),
-  inspectCache: new Map()
+  inspectCache: new Map(),
+  copy: { file: "", seed: 11, source: null, sourceKey: "", cache: {}, key: "", timer: 0, busy: false, result: null, original: null, holding: false }
 };
 
 const routeParams = new URLSearchParams(window.location.search);
@@ -107,6 +108,9 @@ if (tools.some((tool) => tool.id === routeParams.get("tool"))) state.activeTool 
 const $ = (selector) => document.querySelector(selector);
 const el = {
   stage: $("#stage"),
+  copyPanel: $("#copyPanel"),
+  copyCanvas: $("#copyCanvas"),
+  copyStatus: $("#copyStatus"),
   toolList: $("#toolList"),
   toolKicker: $("#toolKicker"),
   toolTitle: $("#toolTitle"),
@@ -496,6 +500,7 @@ function renderStage() {
   el.dropStrip.hidden = washerMissing || !hasFiles;
 
   const showJob = hasFiles && !["contact", "washer", "editor"].includes(tool.id);
+  el.copyPanel.hidden = !(hasFiles && tool.id === "photocopy");
   el.jobPanel.hidden = !showJob;
   el.sheetPanel.hidden = !(hasFiles && tool.id === "contact");
   el.washerView.hidden = !(hasFiles && tool.id === "washer" && !washerMissing);
@@ -504,11 +509,12 @@ function renderStage() {
   el.stage.classList.toggle("editing", hasFiles && tool.id === "editor");
   const showResults = tool.id === "washer" || tool.id === "editor" ? false : tool.id === "contact" ? !hasFiles || state.resultCards.length > 0 : true;
   el.resultsPanel.hidden = !showResults;
-  el.resultsPanel.classList.toggle("grow", hasFiles && tool.id !== "contact");
+  el.resultsPanel.classList.toggle("grow", hasFiles && tool.id !== "contact" && tool.id !== "photocopy");
 
   renderDropStrip(tool);
   if (showJob) renderJobList(tool);
   if (tool.id === "contact" && hasFiles) renderContactPreview();
+  if (tool.id === "photocopy" && hasFiles) scheduleCopyPreview();
   if (tool.id === "washer" && hasFiles && !washerMissing) renderWasher();
   if (tool.id === "editor" && hasFiles) renderEditor();
   renderResults();
@@ -1486,12 +1492,115 @@ async function runHandoff() {
   return { ok: state.files.length, failed: 0 };
 }
 
+/* ---------- Photocopy Hell live preview ---------- */
+// The preview runs XeroxCore (renderer/xerox-core.js) on the same greyscale pixels the export
+// uses, at the copier's own resolution, so what you see is what gets exported.
+
+const COPY_PAPER_RGB = { white: [255, 255, 255], grey: [222, 222, 218], warm: [240, 230, 208], pink: [245, 214, 216], yellow: [246, 232, 160] };
+const COPY_INK_RGB = [12, 12, 12];
+
+function copyFile() {
+  if (!state.files.includes(state.copy.file)) state.copy.file = state.files[0] || "";
+  return state.copy.file;
+}
+
+function scheduleCopyPreview(delay = 140) {
+  const file = copyFile();
+  const pager = $("#copyPager");
+  pager.hidden = state.files.length < 2;
+  $("#copyPagerText").textContent = `${state.files.indexOf(file) + 1} of ${state.files.length}`;
+  if (!file) return;
+  const key = `${file}|${JSON.stringify(EFFECT_OPTIONS.photocopy())}`;
+  if (key === state.copy.key) return;
+  clearTimeout(state.copy.timer);
+  el.copyStatus.textContent = "Copying…";
+  state.copy.timer = setTimeout(() => renderCopyPreview(key), delay);
+}
+
+async function renderCopyPreview(key) {
+  if (state.copy.busy) {
+    state.copy.pending = key;
+    return;
+  }
+  state.copy.busy = true;
+  try {
+    const options = EFFECT_OPTIONS.photocopy();
+    const file = copyFile();
+    const sourceKey = `${file}|${options.resolution}`;
+    if (state.copy.sourceKey !== sourceKey) {
+      el.copyStatus.textContent = "Loading…";
+      const source = await window.reprokit.copySource({ file, resolution: options.resolution });
+      if (!source || source.error) {
+        el.copyStatus.textContent = source?.error || "Could not read this image";
+        state.copy.key = key;
+        return;
+      }
+      state.copy.source = source;
+      state.copy.sourceKey = sourceKey;
+      state.copy.cache = {};
+      state.copy.original = null;
+    }
+    const { width, height, data } = state.copy.source;
+    const luma = new Float32Array(width * height);
+    for (let i = 0; i < luma.length; i += 1) luma[i] = data[i] / 255;
+    const started = performance.now();
+    const plane = window.XeroxCore.run(luma, width, height, options, state.copy.cache);
+    const paper = COPY_PAPER_RGB[options.paper] || COPY_PAPER_RGB.white;
+    const image = new ImageData(width, height);
+    for (let i = 0, p = 0; i < plane.length; i += 1, p += 4) {
+      const v = plane[i];
+      image.data[p] = COPY_INK_RGB[0] + (paper[0] - COPY_INK_RGB[0]) * v;
+      image.data[p + 1] = COPY_INK_RGB[1] + (paper[1] - COPY_INK_RGB[1]) * v;
+      image.data[p + 2] = COPY_INK_RGB[2] + (paper[2] - COPY_INK_RGB[2]) * v;
+      image.data[p + 3] = 255;
+    }
+    state.copy.result = image;
+    state.copy.key = key;
+    el.copyCanvas.width = width;
+    el.copyCanvas.height = height;
+    el.copyCanvas.style.transform = options.skew ? `rotate(${options.skew}deg) scale(0.92)` : "";
+    el.copyCanvas.style.background = `rgb(${paper.join(",")})`;
+    paintCopyCanvas();
+    el.copyStatus.textContent = `${width}×${height} copier · ${Math.round(performance.now() - started)} ms`;
+  } finally {
+    state.copy.busy = false;
+    if (state.copy.pending) {
+      state.copy.pending = "";
+      scheduleCopyPreview(0);
+    }
+  }
+}
+
+function paintCopyCanvas() {
+  const ctx = el.copyCanvas.getContext("2d");
+  if (state.copy.holding && state.copy.source) {
+    if (!state.copy.original) {
+      const { width, height, data } = state.copy.source;
+      const image = new ImageData(width, height);
+      for (let i = 0, p = 0; i < data.length; i += 1, p += 4) {
+        image.data[p] = image.data[p + 1] = image.data[p + 2] = data[i];
+        image.data[p + 3] = 255;
+      }
+      state.copy.original = image;
+    }
+    ctx.putImageData(state.copy.original, 0, 0);
+  } else if (state.copy.result) {
+    ctx.putImageData(state.copy.result, 0, 0);
+  }
+}
+
+function stepCopyFile(delta) {
+  const i = state.files.indexOf(copyFile());
+  state.copy.file = state.files[(i + delta + state.files.length) % state.files.length];
+  scheduleCopyPreview(0);
+}
+
 /* ---------- Studio Toolbox effects ---------- */
 
 const num = (id) => Number($(id).value);
 
 const EFFECT_OPTIONS = {
-  photocopy: () => ({ generations: num("#copyGenerations"), contrast: num("#copyContrast"), toner: num("#copyToner"), skew: num("#copySkew"), paper: $("#copyPaper").value, streaks: $("#copyStreaks").checked, edges: $("#copyEdges").checked }),
+  photocopy: () => ({ generations: num("#copyGenerations"), darkness: num("#copyDarkness"), contrast: num("#copyContrast"), grit: num("#copyGrit"), softness: num("#copySoftness"), resolution: $("#copyResolution").value, skew: num("#copySkew"), paper: $("#copyPaper").value, specks: $("#copySpecks").checked, streaks: $("#copyStreaks").checked, edges: $("#copyEdges").checked, seed: state.copy.seed }),
   halftone: () => ({ mode: $("#htMode").value, shape: $("#htShape").value, cell: num("#htCell"), angle: num("#htAngle"), ink: $("#htInk").value, paper: $("#htPaper").value, format: $("#htFormat").value }),
   paper: () => ({ inks: [$("#inkOne").value, $("#inkTwo").value, $("#inkThree").value].filter((ink) => ink && ink !== "none"), screen: $("#paperScreen").value, paper: $("#paperStock").value, misregistration: num("#paperMisreg"), bleed: num("#paperBleed"), texture: num("#paperTexture"), grain: num("#paperGrain") }),
   dither: () => ({ algorithm: $("#ditherAlgorithm").value, palette: $("#ditherPalette").value, pixel: num("#ditherPixel"), dark: $("#ditherDark").value, light: $("#ditherLight").value }),
@@ -1810,6 +1919,23 @@ syncEffectControls();
   $(`#${id}`).addEventListener("change", () => state.files.length && state.activeTool === "contact" && renderContactPreview());
   $(`#${id}`).addEventListener("input", () => state.files.length && state.activeTool === "contact" && renderContactPreview());
 });
+
+// Photocopy Hell: every control repaints the live preview; nothing is written until export.
+$('[data-settings="photocopy"]').addEventListener("input", () => state.activeTool === "photocopy" && state.files.length && scheduleCopyPreview());
+$('[data-settings="photocopy"]').addEventListener("change", () => state.activeTool === "photocopy" && state.files.length && scheduleCopyPreview());
+$("#copyPrev").addEventListener("click", () => stepCopyFile(-1));
+$("#copyNext").addEventListener("click", () => stepCopyFile(1));
+$("#copyReseed").addEventListener("click", () => {
+  state.copy.seed = 1 + Math.floor(Math.random() * 99999);
+  scheduleCopyPreview(0);
+  renderTicket();
+});
+const holdCopy = (on) => {
+  state.copy.holding = on;
+  paintCopyCanvas();
+};
+$("#copyHold").addEventListener("pointerdown", () => holdCopy(true));
+["pointerup", "pointerleave", "pointercancel"].forEach((type) => $("#copyHold").addEventListener(type, () => state.copy.holding && holdCopy(false)));
 
 window.reprokit.onMenuCommand((command) => {
   if (command === "add-files") chooseFiles();
