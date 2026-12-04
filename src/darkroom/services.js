@@ -11,7 +11,7 @@ const fsp = require("node:fs/promises");
 const path = require("node:path");
 const os = require("node:os");
 const crypto = require("node:crypto");
-const { spawn } = require("node:child_process");
+const { spawn, execFile } = require("node:child_process");
 
 class ServiceError extends Error {
   constructor(code, message, status = 502) {
@@ -130,24 +130,52 @@ const CODEX_MODELS = [
 const effortFor = (model) => (CODEX_MODELS.find((m) => m.id === model) || CODEX_MODELS[0]).effort;
 const CODEX_TIMEOUT_MS = 12 * 60 * 1000;
 
+// Where the codex command is: a saved path, the usual install places, the Codex app's own copy,
+// every nvm Node (newest first), and last the login shell's PATH (a Finder-launched app does not
+// get the shell's PATH, which is how a codex installed with npm under nvm can go missing).
+const semverDesc = (a, b) => {
+  const n = (v) => v.replace(/^v/, "").split(".").map((x) => Number(x) || 0);
+  const [x, y] = [n(a), n(b)];
+  for (let i = 0; i < 3; i += 1) if (x[i] !== y[i]) return (y[i] || 0) - (x[i] || 0);
+  return 0;
+};
+
+function loginShellCodex() {
+  return new Promise((resolve) => {
+    const shell = process.env.SHELL && /\/(zsh|bash)$/.test(process.env.SHELL) ? process.env.SHELL : "/bin/zsh";
+    execFile(shell, ["-lc", "command -v codex"], { timeout: 5000 }, (err, out) => {
+      const found = String(out || "").trim().split("\n").pop();
+      resolve(!err && found && found.startsWith("/") ? found : null);
+    });
+  });
+}
+
 async function findCodex(saved) {
   const home = os.homedir();
-  const candidates = [saved, "/opt/homebrew/bin/codex", "/usr/local/bin/codex", path.join(home, ".local/bin/codex")].filter(Boolean);
+  const candidates = [
+    saved,
+    "/opt/homebrew/bin/codex",
+    "/usr/local/bin/codex",
+    path.join(home, ".local/bin/codex"),
+    path.join(home, ".npm-global/bin/codex"),
+    "/Applications/Codex.app/Contents/Resources/codex",
+    path.join(home, "Applications/Codex.app/Contents/Resources/codex")
+  ].filter(Boolean);
   try {
     const nvm = path.join(home, ".nvm/versions/node");
-    for (const v of (await fsp.readdir(nvm)).sort().reverse()) candidates.push(path.join(nvm, v, "bin/codex"));
+    for (const v of (await fsp.readdir(nvm)).sort(semverDesc)) candidates.push(path.join(nvm, v, "bin/codex"));
   } catch {
     /* no nvm */
   }
   for (const c of candidates) {
     try {
       await fsp.access(c, fs.constants.X_OK);
-      return c;
+      if ((await fsp.stat(c)).isFile()) return c;
     } catch {
       /* next */
     }
   }
-  return null;
+  return loginShellCodex();
 }
 
 function runCodex(codexPath, args, { signal, cwd }) {
@@ -187,12 +215,23 @@ const codexEvents = (out) => out.split("\n").map((line) => {
   }
 }).filter(Boolean);
 
-function codexFailure(ev, err) {
+// Lines Codex prints on stderr on every run that say nothing about the picture.
+const CODEX_NOISE = /websocket|rmcp|Reading (additional )?(prompt|input) from stdin|426 Upgrade Required|mcp_client|AuthorizationRequired/i;
+const codexStderr = (err) => String(err || "").split("\n").map((l) => l.trim()).filter((l) => l && !CODEX_NOISE.test(l));
+
+function codexFailure(ev, err, code) {
   const e = ev.find((x) => x.type === "error" || x.type === "turn.failed");
-  const msg = e?.message || e?.error?.message || (err.match(/ERROR[^\n]*/g) || []).filter((l) => !/websocket|rmcp/.test(l)).pop() || "Codex did not finish.";
-  if (/sign in|login|auth|401/i.test(msg)) return new ServiceError("CODEX_SIGNED_OUT", "Codex is not signed in to ChatGPT on this Mac. Open Codex and sign in, then try again.", 401);
-  if (/usage limit|rate limit|quota/i.test(msg)) return new ServiceError("CODEX_LIMIT", `ChatGPT usage limit reached: ${msg}`, 429);
-  return new ServiceError("CODEX_FAILED", `Codex: ${String(msg).slice(0, 300)}`, 502);
+  const lines = codexStderr(err);
+  const msg = String(e?.message || e?.error?.message || lines.filter((l) => /ERROR|error:/i.test(l)).pop() || lines.pop() || (code ? `Codex stopped with exit code ${code}.` : "Codex did not finish."));
+  let out;
+  if (/not logged in|sign in|log in|login|unauthori[sz]ed|\b401\b|token.*(expired|invalid)|refresh token/i.test(msg)) out = new ServiceError("CODEX_SIGNED_OUT", "Codex is not signed in to ChatGPT on this Mac. Open Terminal and run `codex login` (or open the Codex app and sign in), then try again.", 401);
+  else if (/usage limit|rate limit|quota|too many requests|\b429\b/i.test(msg)) out = new ServiceError("CODEX_LIMIT", `ChatGPT usage limit reached: ${msg.slice(0, 300)}`, 429);
+  else if (/model.*(not (found|supported|available)|does not exist|unknown)|unsupported model/i.test(msg)) out = new ServiceError("CODEX_MODEL", `ChatGPT did not accept the model: ${msg.slice(0, 300)}. Choose the other ChatGPT model, or update Codex.`, 400);
+  else if (/network|ENOTFOUND|ECONNREFUSED|ECONNRESET|timed? ?out|stream disconnected|error sending request/i.test(msg)) out = new ServiceError("CODEX_OFFLINE", `Codex could not reach ChatGPT: ${msg.slice(0, 300)}. Is this Mac online?`, 504);
+  else if (/unexpected argument|unrecognized|Usage: codex/i.test(msg)) out = new ServiceError("CODEX_VERSION", `This version of Codex does not understand ReproKit's request (${msg.slice(0, 200)}). Update Codex, then try again.`, 502);
+  else out = new ServiceError("CODEX_FAILED", `Codex: ${msg.slice(0, 300)}`, 502);
+  out.detail = lines.slice(-15).join("\n");
+  return out;
 }
 
 function codexClient({ codexPath, codexHome = path.join(os.homedir(), ".codex") }) {
@@ -207,10 +246,11 @@ function codexClient({ codexPath, codexHome = path.join(os.homedir(), ".codex") 
         const instruction = `Use your image generation tool to create exactly one image: a single photograph, never a grid, diptych, collage or several panels. Do not run shell commands, read or write files, or ask questions.${refs}\n\nPrompt:\n${prompt}\n\nWhen the image is made, reply only: DONE`;
         // The prompt goes before the images: `--image` takes every value that follows it.
         const args = [...base(model, effort), instruction, ...images.flatMap((p) => ["-i", p])];
-        const { out, err } = await runCodex(codexPath, args, { signal, cwd });
+        const { out, err, code } = await runCodex(codexPath, args, { signal, cwd });
         const ev = codexEvents(out);
         const thread = ev.find((e) => e.type === "thread.started")?.thread_id;
-        if (!thread) throw codexFailure(ev, err);
+        if (!thread) throw codexFailure(ev, err, code);
+        if (ev.some((e) => e.type === "turn.failed") && !ev.some((e) => e.type === "turn.completed")) throw codexFailure(ev, err, code);
         const dir = path.join(codexHome, "generated_images", thread);
         let files = [];
         try {
@@ -218,10 +258,33 @@ function codexClient({ codexPath, codexHome = path.join(os.homedir(), ".codex") 
         } catch {
           /* none */
         }
-        if (!files.length) throw ev.some((e) => e.type === "turn.completed") ? new ServiceError("NO_IMAGE", "Codex finished without making a picture. Try again, or rephrase the note.", 502) : codexFailure(ev, err);
+        if (!files.length) {
+          if (!ev.some((e) => e.type === "turn.completed")) throw codexFailure(ev, err, code);
+          const said = ev.filter((e) => e.type === "item.completed" && e.item?.type === "agent_message").map((e) => e.item.text).pop();
+          throw new ServiceError("NO_IMAGE", `ChatGPT finished without making a picture${said && !/^\s*DONE\b/.test(said) ? ` and said: "${String(said).slice(0, 240)}"` : ""}. Try again, or rephrase the prompt.`, 502);
+        }
         const last = files[files.length - 1];
         const ext = path.extname(last).toLowerCase();
         return { images: [{ bytes: await fsp.readFile(path.join(dir, last)), mime: ext === ".png" ? "image/png" : ext === ".webp" ? "image/webp" : "image/jpeg" }] };
+      } finally {
+        await fsp.rm(cwd, { recursive: true, force: true }).catch(() => {});
+      }
+    },
+
+    // A quick check that makes no picture: the version, the sign-in, and one tiny text reply.
+    async test({ model, effort, signal }) {
+      const cwd = await fsp.mkdtemp(path.join(os.tmpdir(), "reprokit-codex-"));
+      const started = Date.now();
+      try {
+        const version = (await runCodex(codexPath, ["--version"], { signal, cwd })).out.trim();
+        const login = await runCodex(codexPath, ["login", "status"], { signal, cwd });
+        const said = `${login.out}\n${login.err}`.trim();
+        if (login.code !== 0 || /not logged in/i.test(said)) throw new ServiceError("CODEX_SIGNED_OUT", "Codex is not signed in to ChatGPT on this Mac. Open Terminal and run `codex login` (or open the Codex app and sign in), then test again.", 401);
+        const { out, err, code } = await runCodex(codexPath, [...base(model, effort), "Do not run commands or use tools. Reply only: OK"], { signal, cwd });
+        const ev = codexEvents(out);
+        const reply = ev.filter((e) => e.type === "item.completed" && e.item?.type === "agent_message").map((e) => e.item.text).pop();
+        if (!reply || !ev.some((e) => e.type === "turn.completed")) throw codexFailure(ev, err, code);
+        return { version, signedIn: said.split("\n").find((l) => /logged in/i.test(l)) || "Signed in", model, reply: String(reply).slice(0, 80), seconds: Math.round((Date.now() - started) / 100) / 10 };
       } finally {
         await fsp.rm(cwd, { recursive: true, force: true }).catch(() => {});
       }
@@ -287,6 +350,29 @@ function customClient({ name = "Custom service", baseUrl, apiKey, fetchImpl = gl
 
 // ------------------------------------------------------------ settings
 
+// Edits take up to six images, as many as each model allows (as in MISE and Characters).
+const MAX_EDIT_IMAGES = 6;
+// How many images a Venice edit model takes: constraints.maxInputImages, else three (multi-edit);
+// combineImages false means one; never more than six.
+const maxImagesOf = (m) => {
+  const c = m?.model_spec?.constraints || {};
+  if (c.combineImages === false) return 1;
+  return Math.min(MAX_EDIT_IMAGES, Number(c.maxInputImages) || Number(m?.model_spec?.capabilities?.maxInputImages) || 3);
+};
+
+// A custom service as saved by ReproKit, Director, MISE or Characters (models as a list or "a, b").
+function cleanCustom(s, old = {}) {
+  const baseUrl = text(s.baseUrl ?? s.url ?? s.address, 300);
+  if (baseUrl && !/^https?:\/\//.test(baseUrl)) throw new ServiceError("BAD_ADDRESS", `${s.name || "Service"}: the address must start with http:// or https://`, 400);
+  return {
+    id: /^custom-[a-z0-9]{6,}$/.test(s.id || "") ? s.id : `custom-${crypto.randomBytes(4).toString("hex")}`,
+    name: text(s.name, 60) || "Custom service",
+    baseUrl,
+    apiKey: s.removeKey ? "" : typeof s.apiKey === "string" && s.apiKey.trim() ? text(s.apiKey, 300) : old.apiKey || "",
+    models: (Array.isArray(s.models) ? s.models : String(s.models || s.model || "").split(",")).map((m) => text(typeof m === "string" ? m : m?.id, 120)).filter(Boolean).slice(0, 20)
+  };
+}
+
 const DEFAULTS = { venice: { apiKey: "", safeMode: true, includedModels: "" }, codex: { path: "", model: "gpt-5.6-sol" }, custom: [] };
 const MODEL_CACHE_MS = 10 * 60 * 1000;
 const hint = (key) => (key ? `••••${key.slice(-4)}` : "");
@@ -318,7 +404,13 @@ class Services {
     this.config = {
       venice: { ...DEFAULTS.venice, ...(saved?.venice || {}) },
       codex: { ...DEFAULTS.codex, ...(saved?.codex || {}) },
-      custom: Array.isArray(saved?.custom) ? saved.custom : []
+      custom: Array.isArray(saved?.custom) ? saved.custom.slice(0, 8).map((x) => {
+        try {
+          return cleanCustom(x, x);
+        } catch {
+          return null;
+        }
+      }).filter(Boolean) : []
     };
     if (!CODEX_MODELS.some((m) => m.id === this.config.codex.model)) this.config.codex.model = DEFAULTS.codex.model;
   }
@@ -353,7 +445,7 @@ class Services {
       source: this.source,
       sourceName: this.source === "own" ? "ReproKit" : OTHER_APPS[this.source]?.name || "",
       venice: { configured: !!c.venice.apiKey, keyHint: hint(c.venice.apiKey), safeMode: c.venice.safeMode !== false },
-      codex: { found: !!this.codexPath, path: this.codexPath || "", model: c.codex.model, models: CODEX_MODELS },
+      codex: { found: !!this.codexPath, path: this.codexPath || "", savedPath: c.codex.path || "", model: c.codex.model, models: CODEX_MODELS },
       custom: c.custom.map((s) => ({ id: s.id, name: s.name, baseUrl: s.baseUrl, models: s.models || [], configured: !!s.baseUrl, keyHint: hint(s.apiKey) })),
       available: Object.fromEntries(Object.entries(OTHER_APPS).map(([id, app]) => [id, !!readJson(app.file)]))
     };
@@ -380,28 +472,27 @@ class Services {
     }
     if (Array.isArray(patch.custom)) {
       c.custom = patch.custom.slice(0, 8).map((s) => {
-        const old = c.custom.find((o) => o.id === s.id) || {};
-        const baseUrl = text(s.baseUrl, 300);
-        if (baseUrl && !/^https?:\/\//.test(baseUrl)) throw new ServiceError("BAD_ADDRESS", `${s.name || "Service"}: the address must start with http:// or https://`, 400);
-        return {
-          id: /^custom-[a-z0-9]{6,}$/.test(s.id || "") ? s.id : `custom-${crypto.randomBytes(4).toString("hex")}`,
-          name: text(s.name, 60) || "Custom service",
-          baseUrl,
-          apiKey: s.removeKey ? "" : typeof s.apiKey === "string" && s.apiKey.trim() ? text(s.apiKey, 300) : old.apiKey || "",
-          models: (Array.isArray(s.models) ? s.models : String(s.models || "").split(",")).map((m) => text(m, 120)).filter(Boolean).slice(0, 20)
-        };
+        const cleaned = cleanCustom(s, c.custom.find((o) => o.id === s.id) || {});
+        if (!cleaned.baseUrl) throw new ServiceError("NO_ADDRESS", `${cleaned.name}: add its address (for example https://api.example.com/v1).`, 400);
+        if (!cleaned.models.length) throw new ServiceError("NO_MODEL", `${cleaned.name}: add at least one model name.`, 400);
+        return cleaned;
       });
     }
     await this.save();
     return this.status();
   }
 
-  // Copies Director's or MISE's settings into ReproKit's own file.
+  // Copies Director's or MISE's settings into ReproKit's own file. Their Venice key and ChatGPT
+  // choice replace ReproKit's; their own services are added, and ReproKit's own services are kept.
+  // Director's and MISE's files are only read, never changed.
   async importFrom(appId) {
     const app = OTHER_APPS[appId];
     const saved = app && readJson(app.file);
     if (!saved) throw new ServiceError("NOT_FOUND", `${app?.name || "That app"}'s image service settings were not found on this Mac.`, 404);
+    const mine = this.source === "own" ? this.config.custom : [];
     this.apply(saved);
+    const names = new Set(this.config.custom.map((x) => x.name.toLowerCase()));
+    this.config.custom = [...this.config.custom, ...mine.filter((x) => !names.has(x.name.toLowerCase()))].slice(0, 8);
     this.cache.clear();
     this.codexPath = await findCodex(this.config.codex.path);
     await this.save();
@@ -414,6 +505,14 @@ class Services {
 
   codex() {
     return codexClient({ codexPath: this.codexPath });
+  }
+
+  // Looks for Codex again, then checks the sign-in and gets one short reply from the chosen model.
+  async testCodex(model = this.config.codex.model) {
+    this.codexPath = await findCodex(this.config.codex.path);
+    const m = CODEX_MODELS.some((x) => x.id === model) ? model : this.config.codex.model;
+    const result = await this.codex().test({ model: m, effort: effortFor(m) });
+    return { ...result, path: this.codexPath };
   }
 
   custom(id) {
@@ -442,13 +541,13 @@ class Services {
   }
 
   // Services and the edit models each offers. Venice lists come from Venice itself, with prices.
-  async list({ allTools, promptTools }) {
+  async list({ allTools, promptTools, codexTools = promptTools }) {
     const out = [];
     if (this.config.venice.apiKey) {
       const entry = { id: "venice", name: "Venice", kind: "venice", models: [], tools: allTools, error: null, balance: null, upscalePrice: { 2: null, 4: null } };
       try {
         const edit = await this.veniceModels("inpaint");
-        const shown = edit.filter((m) => !m.model_spec?.offline).map((m) => ({ id: m.id, name: m.model_spec?.name || m.id, price: this.priceFor(m, { tool: "edit" }), included: this.included(m) }));
+        const shown = edit.filter((m) => !m.model_spec?.offline).map((m) => ({ id: m.id, name: m.model_spec?.name || m.id, price: this.priceFor(m, { tool: "edit" }), included: this.included(m), maxImages: maxImagesOf(m) }));
         entry.models = [...shown.filter((m) => m.included), ...shown.filter((m) => !m.included)];
         try {
           const up = (await this.veniceModels("upscale"))[0];
@@ -472,16 +571,16 @@ class Services {
       id: "codex",
       name: "ChatGPT (Codex)",
       kind: "codex",
-      tools: promptTools,
-      models: CODEX_MODELS.map((m) => ({ id: m.id, name: m.name, price: null })),
+      tools: codexTools,
+      models: CODEX_MODELS.map((m) => ({ id: m.id, name: m.name, price: null, maxImages: MAX_EDIT_IMAGES })),
       defaultModel: this.config.codex.model,
-      error: this.codexPath ? null : "Codex was not found on this Mac. Install Codex and sign in to ChatGPT."
+      error: this.codexPath ? null : "Codex was not found on this Mac. Install Codex (or the Codex app) and sign in to ChatGPT, or set the Codex path under Image services."
     });
     for (const s of this.config.custom) {
-      out.push({ id: s.id, name: s.name, kind: "custom", tools: promptTools, models: (s.models || []).map((id) => ({ id, name: id, price: null })), error: s.baseUrl ? null : "No address set" });
+      out.push({ id: s.id, name: s.name, kind: "custom", tools: promptTools, models: (s.models || []).map((id) => ({ id, name: id, price: null, maxImages: MAX_EDIT_IMAGES })), error: !s.baseUrl ? "No address set" : !(s.models || []).length ? "No model names set" : null });
     }
     return out;
   }
 }
 
-module.exports = { ServiceError, Services, priceOf, CODEX_MODELS, effortFor, OTHER_APPS, veniceClient, customClient };
+module.exports = { ServiceError, Services, priceOf, maxImagesOf, MAX_EDIT_IMAGES, CODEX_MODELS, effortFor, OTHER_APPS, veniceClient, customClient, codexClient, findCodex };
