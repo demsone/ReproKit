@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;700;800&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+  body { margin:0; background:#0d0e0f; font-family:'IBM Plex Sans',system-ui,sans-serif; }
+  .pg-head { padding:46px 48px 34px; border-bottom:1px solid rgba(255,255,255,.07); }
+  .pg-kick { font:700 11px 'JetBrains Mono',monospace; letter-spacing:.16em; text-transform:uppercase; color:#cf4034; margin:0 0 12px; }
+  .pg-title { font:700 30px/1.05 'IBM Plex Mono',monospace; letter-spacing:-.02em; color:#e6e7e7; margin:0; }
+  .pg-sub { font:400 13px/1.6 'IBM Plex Sans',sans-serif; color:#8b9096; max-width:780px; margin:14px 0 0; }
+  .pg-sub b { color:#cdd1d4; font-weight:600; }
+  .pg-dots { display:flex; gap:5px; margin-top:20px; }
+  .pg-dots span { width:13px; height:13px; }
+  .scr { padding:40px 48px; border-bottom:1px solid rgba(255,255,255,.06); }
+  .scr-label { display:flex; align-items:center; gap:12px; margin:0 0 18px; }
+  .scr-no { font:700 11px 'JetBrains Mono',monospace; padding:3px 8px; background:#cf4034; color:#0d0e0f; border-radius:5px; letter-spacing:.04em; }
+  .scr-name { font:700 15px 'IBM Plex Mono',monospace; color:#e6e7e7; letter-spacing:-.01em; }
+  .scr-desc { font:400 12px 'IBM Plex Sans',sans-serif; color:#7a8086; margin-left:auto; }
+  .scr-card { width:803px; height:504px; overflow:hidden; }
+  .scr-scale { width:1180px; height:740px; transform:scale(.68); transform-origin:top left; }
+  .pg-foot { padding:30px 48px 60px; font:400 11.5px/1.6 'JetBrains Mono',monospace; color:#5f6469; }
+</style>
+</helmet>
+
+<div class="theme-1c" style="--bench:#161718; --panel:#1e2021; --panel2:#272a2b; --line:#3a3d3e; --ink:#e6e7e7; --muted:#979a9b; --dim:#676a6b; --brand:#cf4034; --accent:#cf4034; --accent2:#cf4034; --paper:#e4e5e4; --badge:#7d8284; --ok:#6d9e72; --bad:#cf4034; --title-font:'IBM Plex Mono'; --data-font:'JetBrains Mono';">
+
+  <div class="pg-head">
+    <p class="pg-kick">ReproKit v2.0 — Direction 1c · Lead &amp; Spot</p>
+    <h1 class="pg-title">Image bench &amp; tool screens</h1>
+    <p class="pg-sub">The finished direction: cool lead-grey field, <b>zero wood</b>, with a single hot <b>press-red</b> spot carrying brand, interactive accent and error states. Cards take a barely-there <b>4px corner</b>; buttons stay rounded. Mono-led type — <b>IBM Plex Mono</b> titles, <b>JetBrains Mono</b> data. Dark-mode only. Every board below is live: toggle <b>Idle / Loaded</b> top-right, or click any rail tool to switch context.</p>
+    <div class="pg-dots"><span style="background:#cf4034;"></span><span style="background:#7d8284;"></span><span style="background:#e4e5e4;"></span><span style="background:#6d9e72;"></span></div>
+  </div>
+
+  <div class="scr">
+    <div class="scr-label"><span class="scr-no">01</span><span class="scr-name">Image bench · idle</span><span class="scr-desc">First-run landing — empty queue, inviting drop zone</span></div>
+    <div class="scr-card"><div class="scr-scale"><dc-import name="Bench" tool="img" loaded="false" hint-size="1180px,740px"></dc-import></div></div>
+  </div>
+
+  <div class="scr">
+    <div class="scr-label"><span class="scr-no">02</span><span class="scr-name">Image bench · loaded</span><span class="scr-desc">Active run — queue filled, results with done + failed cards</span></div>
+    <div class="scr-card"><div class="scr-scale"><dc-import name="Bench" tool="img" loaded="true" hint-size="1180px,740px"></dc-import></div></div>
+  </div>
+
+  <div class="scr">
+    <div class="scr-label"><span class="scr-no">03</span><span class="scr-name">Type cabinet</span><span class="scr-desc">Font files inspected — large preview cards → WOFF2</span></div>
+    <div class="scr-card"><div class="scr-scale"><dc-import name="Bench" tool="typ" loaded="true" hint-size="1180px,740px"></dc-import></div></div>
+  </div>
+
+  <div class="scr">
+    <div class="scr-label"><span class="scr-no">04</span><span class="scr-name">Palette puller</span><span class="scr-desc">One image in — extracted swatches with HEX · RGB · CSS var</span></div>
+    <div class="scr-card"><div class="scr-scale"><dc-import name="Bench" tool="col" loaded="true" hint-size="1180px,740px"></dc-import></div></div>
+  </div>
+
+  <div class="scr">
+    <div class="scr-label"><span class="scr-no">05</span><span class="scr-name">Figma reader</span><span class="scr-desc">JSON parsed — token cards with values and swatches</span></div>
+    <div class="scr-card"><div class="scr-scale"><dc-import name="Bench" tool="fig" loaded="true" hint-size="1180px,740px"></dc-import></div></div>
+  </div>
+
+  <div class="pg-foot">ReproKit — Entero Tools · v2.0 seed · direction 1c (Lead &amp; Spot) · dark-mode only</div>
+
+</div>
+</x-dc>
+</body>
+</html>

@@ -1,0 +1,27 @@
+body {
+  min-width: 1040px;
+}
+
+.rail,
+.masthead {
+  -webkit-app-region: no-drag;
+}
+
+.web-preview .workbench {
+  grid-template-columns: minmax(420px, 1fr) minmax(320px, 350px);
+}
+
+.web-preview .queue-panel {
+  min-height: 360px;
+  max-height: 420px;
+}
+
+.web-preview .ticket {
+  overflow: visible;
+}
+
+@media (max-width: 1220px) {
+  .web-preview .workbench {
+    grid-template-columns: 1fr;
+  }
+}

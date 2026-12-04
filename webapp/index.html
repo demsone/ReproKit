@@ -1,0 +1,269 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>ReproKit Web Preview</title>
+    <link rel="stylesheet" href="../src/renderer/styles.css" />
+    <link rel="stylesheet" href="./webapp.css" />
+  </head>
+  <body class="web-preview">
+    <main class="shell">
+      <nav class="rail" aria-label="Tools">
+        <div class="brand">
+          <span class="brand-mark">RK</span>
+          <div>
+            <strong>ReproKit</strong>
+            <small>Camera-ready tools</small>
+          </div>
+        </div>
+        <div class="tool-list" id="toolList"></div>
+      </nav>
+
+      <section class="stage">
+        <header class="masthead">
+          <div>
+            <p class="kicker" id="toolKicker">Image bench</p>
+            <h1 id="toolTitle">Make web-ready exports</h1>
+          </div>
+          <div class="masthead-actions">
+            <button class="quiet-button" id="clearButton" type="button">Clear</button>
+            <button class="primary-button" id="runButton" type="button">Run tool</button>
+          </div>
+        </header>
+
+        <section class="drop-zone" id="dropZone" tabindex="0">
+          <div class="drop-badge" id="dropBadge">DROP</div>
+          <div>
+            <h2 id="dropTitle">Drop files here</h2>
+            <p id="dropHint">Add images, fonts, or production files depending on the active tool.</p>
+          </div>
+          <button class="secondary-button" id="addButton" type="button">Choose files</button>
+        </section>
+
+        <section class="workbench">
+          <div class="queue-panel">
+            <div class="panel-head">
+              <h2>Job list</h2>
+              <span id="fileCount">0 files</span>
+            </div>
+            <ul class="file-list" id="fileList"></ul>
+            <div class="empty-state" id="emptyState">
+              <strong>No files on the bench</strong>
+              <span>Drop files or choose them from Finder.</span>
+            </div>
+          </div>
+
+          <aside class="ticket">
+            <div class="ticket-head">
+              <span>Job ticket</span>
+              <button class="text-button" id="chooseOutputButton" type="button">Output</button>
+            </div>
+            <button class="output-card" id="openOutputButton" type="button">
+              <span>Save to</span>
+              <strong id="outputPath">Loading...</strong>
+            </button>
+
+            <div class="settings-stack">
+              <section class="settings active" data-settings="images">
+                <label>
+                  Export preset
+                  <select id="imagePreset">
+                    <option value="standard">Standard export</option>
+                    <option value="ddnc-shop">DDNC shop set</option>
+                  </select>
+                </label>
+                <div class="field-row">
+                  <label>
+                    Format
+                    <select id="imageFormat">
+                      <option value="webp">WebP</option>
+                      <option value="avif">AVIF</option>
+                      <option value="jpeg">JPEG</option>
+                      <option value="png">PNG</option>
+                      <option value="tiff">TIFF</option>
+                    </select>
+                  </label>
+                  <label>
+                    Quality
+                    <input id="imageQuality" type="number" min="1" max="100" value="82" />
+                  </label>
+                </div>
+                <div class="field-row">
+                  <label>
+                    Longest edge
+                    <input id="longestEdge" type="number" min="0" placeholder="Original" />
+                  </label>
+                  <label>
+                    Effort
+                    <input id="imageEffort" type="number" min="0" max="6" value="4" />
+                  </label>
+                </div>
+                <label class="check-field"><input id="lossless" type="checkbox" /> Lossless</label>
+                <label class="check-field"><input id="keepMetadata" type="checkbox" /> Keep metadata</label>
+                <label class="check-field"><input id="noUpscale" type="checkbox" checked /> Do not upscale</label>
+                <div class="tip-card">
+                  <strong>DDNC shop set</strong>
+                  <p>Exports desktop main 528 x 793, mobile main 360 x 541, and product thumbnail 275 x 305 with clear filename suffixes.</p>
+                </div>
+                <div class="tip-card">
+                  <strong>WebP tip</strong>
+                  <p>Start at quality 82, effort 4, lossless off. Use 88-95 or lossless for logos, screenshots, text-heavy images, and sharp artwork.</p>
+                </div>
+              </section>
+
+              <section class="settings" data-settings="rename">
+                <label>Prefix <input id="renamePrefix" type="text" placeholder="project" /></label>
+                <label>Suffix <input id="renameSuffix" type="text" placeholder="web" /></label>
+                <div class="field-row">
+                  <label>Start <input id="renameStart" type="number" min="0" value="1" /></label>
+                  <label>Padding <input id="renamePadding" type="number" min="1" max="5" value="2" /></label>
+                </div>
+                <label>Find <input id="renameFind" type="text" placeholder="@2x" /></label>
+                <label>Replace <input id="renameReplace" type="text" placeholder="" /></label>
+                <label>
+                  Case
+                  <select id="caseMode">
+                    <option value="lower">lowercase</option>
+                    <option value="keep">keep</option>
+                    <option value="title">Title Case</option>
+                    <option value="upper">UPPERCASE</option>
+                  </select>
+                </label>
+                <label class="check-field"><input id="sequence" type="checkbox" checked /> Add sequence</label>
+                <label class="check-field"><input id="spacesToHyphens" type="checkbox" checked /> Spaces to hyphens</label>
+                <label class="check-field"><input id="figmaPreset" type="checkbox" /> Figma cleanup preset</label>
+              </section>
+
+              <section class="settings" data-settings="palette">
+                <label>Colors <input id="paletteCount" type="number" min="3" max="16" value="8" /></label>
+                <div class="tip-card">
+                  <strong>Palette puller</strong>
+                  <p>Use one image at a time for cleaner swatches. Results include copy-ready HEX, RGB, and CSS variables.</p>
+                </div>
+              </section>
+
+              <section class="settings" data-settings="contact">
+                <div class="field-row">
+                  <label>Columns <input id="sheetColumns" type="number" min="1" max="8" value="4" /></label>
+                  <label>Tile width <input id="sheetWidth" type="number" min="120" max="640" value="260" /></label>
+                </div>
+                <label>
+                  Export
+                  <select id="sheetFormat">
+                    <option value="png">PNG</option>
+                    <option value="pdf">PDF</option>
+                  </select>
+                </label>
+                <label class="check-field"><input id="sheetLabels" type="checkbox" checked /> Show filenames</label>
+                <label class="check-field"><input id="sheetFrame" type="checkbox" checked /> Use film-strip frame</label>
+              </section>
+
+              <section class="settings" data-settings="type">
+                <label>Preview text <input id="fontPreviewText" type="text" value="The quick brown fox jumps over 0123456789" /></label>
+                <label>
+                  Convert
+                  <select id="fontConvertFormat">
+                    <option value="woff">WOFF webfont</option>
+                  </select>
+                </label>
+                <label class="check-field"><input id="convertFonts" type="checkbox" /> Convert TTF/OTF to webfont</label>
+                <div class="tip-card">
+                  <strong>Type Cabinet</strong>
+                  <p>Drop TTF, OTF, WOFF, or WOFF2 files to inspect and preview. Conversion currently exports reliable WOFF webfonts.</p>
+                </div>
+              </section>
+
+              <section class="settings" data-settings="metadata">
+                <label>
+                  Camera make
+                  <select id="metaCamera">
+                    <option value="">No change</option>
+                    <option>Mamiya C220</option>
+                    <option>Nikon F3</option>
+                    <option>Minolta X700</option>
+                    <option>Pentacon 6</option>
+                    <option>Mamiya 645 Pro</option>
+                  </select>
+                </label>
+                <label>Lens <input id="metaLens" type="text" placeholder="Lens make and name" /></label>
+                <div class="field-row">
+                  <label>
+                    Aperture
+                    <select id="metaAperture">
+                      <option value="">No change</option>
+                      <option>1.2</option><option>1.4</option><option>1.7</option><option>1.8</option><option>2</option><option>2.8</option><option>3.5</option><option>4</option><option>5.6</option><option>8</option><option>11</option><option>16</option><option>22</option><option>32</option>
+                    </select>
+                  </label>
+                  <label>
+                    Exposure
+                    <select id="metaExposure">
+                      <option value="">No change</option>
+                      <option>1/1000</option><option>1/500</option><option>1/250</option><option>1/125</option><option>1/60</option><option>1/30</option><option>1/15</option><option>1/8</option><option>1/4</option><option>1/2</option><option>1</option><option>Bulb</option>
+                    </select>
+                  </label>
+                </div>
+                <label>
+                  Film
+                  <select id="metaFilm"></select>
+                </label>
+                <div class="field-row">
+                  <label>Custom film <input id="metaFilmCustom" type="text" placeholder="Optional" /></label>
+                  <label>
+                    ISO
+                    <select id="metaIso">
+                      <option value="">No change</option>
+                      <option>25</option><option>50</option><option>64</option><option>100</option><option>125</option><option>160</option><option>200</option><option>320</option><option>400</option><option>640</option><option>800</option><option>1200</option><option>1600</option><option>3200</option>
+                    </select>
+                  </label>
+                </div>
+                <label>Notes <input id="metaNotes" type="text" placeholder="Development, scan notes, location..." /></label>
+                <label class="check-field"><input id="metadataWrite" type="checkbox" /> Write metadata to selected files</label>
+              </section>
+
+              <section class="settings" data-settings="figma">
+                <label class="check-field"><input id="figmaExportCss" type="checkbox" checked /> Export CSS variables</label>
+                <label class="check-field"><input id="figmaExportText" type="checkbox" checked /> Export text report</label>
+                <label class="check-field"><input id="figmaExportJson" type="checkbox" checked /> Export clean JSON</label>
+                <label class="check-field"><input id="figmaExportIcons" type="checkbox" checked /> Export SVG icons</label>
+                <div class="tip-card">
+                  <strong>Figma reader</strong>
+                  <p>Use JSON from the Universal Figma JSON Exporter. ReproKit extracts local and used variables, styles, and icon SVGs into a tidy folder.</p>
+                </div>
+                <div class="tip-card">
+                  <strong>Best use</strong>
+                  <p>Export a focused selection or current page from Figma when you only need tokens and styles for one design system area.</p>
+                </div>
+              </section>
+
+              <section class="settings" data-settings="handoff">
+                <label>Pack name <input id="packName" type="text" placeholder="Client-Handoff" /></label>
+                <div class="tip-card">
+                  <strong>Handoff pack</strong>
+                  <p>Files are sorted into images, fonts, docs, and assets, then zipped with a small README.</p>
+                </div>
+              </section>
+
+              <section class="settings" data-settings="none">
+                <div class="tip-card">
+                  <strong>Inspect mode</strong>
+                  <p>This tool reads the selected files and writes the results below.</p>
+                </div>
+              </section>
+            </div>
+          </aside>
+        </section>
+
+        <section class="results-panel">
+          <div class="panel-head">
+            <h2>Results</h2>
+            <span id="statusText">Ready.</span>
+          </div>
+          <div class="results" id="results"></div>
+        </section>
+      </section>
+    </main>
+    <script src="./web-shim.js"></script>
+    <script src="../src/renderer/app.js"></script>
+  </body>
+</html>

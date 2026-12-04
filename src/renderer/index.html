@@ -1,0 +1,457 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' file: data:; font-src 'self' file: data:;" />
+    <title>ReproKit</title>
+    <link rel="stylesheet" href="./styles.css" />
+  </head>
+  <body>
+    <main class="shell">
+      <!-- Rail: grouped tools with monoline glyphs; codes stay as catalogue numbers -->
+      <nav class="rail" aria-label="Tools">
+        <div class="brand">
+          <svg class="logomark" width="32" height="32" viewBox="0 0 32 32" aria-hidden="true">
+            <rect width="32" height="32" rx="7" fill="#C24B3E" />
+            <path d="M16 16H9.5A6.5 6.5 0 0 1 16 9.5Z" fill="#E8D8B8" />
+            <path d="M16 16V9.5A6.5 6.5 0 0 1 22.5 16Z" fill="#141413" />
+            <path d="M16 16H22.5A6.5 6.5 0 0 1 16 22.5Z" fill="#E8D8B8" />
+            <path d="M16 16V22.5A6.5 6.5 0 0 1 9.5 16Z" fill="#141413" />
+            <circle cx="16" cy="16" r="8.4" fill="none" stroke="#E8D8B8" stroke-width="1.3" />
+            <path d="M16 5.5V9.5M16 22.5V26.5M5.5 16H9.5M22.5 16H26.5" stroke="#E8D8B8" stroke-width="1.3" />
+          </svg>
+          <div>
+            <strong>ReproKit</strong>
+            <small>Camera-ready tools</small>
+          </div>
+        </div>
+        <div class="tool-list" id="toolList"></div>
+        <footer class="rail-foot">
+          <span class="tool-status" id="railExif"><i class="dot"></i><span>Checking ExifTool…</span></span>
+          <small>v2.0 · Entero Tools</small>
+        </footer>
+      </nav>
+
+      <!-- Stage -->
+      <section class="stage" id="stage">
+        <header class="masthead">
+          <div class="masthead-title">
+            <p class="kicker" id="toolKicker">01 · Convert, compress, resize</p>
+            <h1 id="toolTitle">Make web-ready exports</h1>
+          </div>
+          <div class="masthead-actions">
+            <span class="bench-state" id="benchState">Bench empty</span>
+            <button class="btn quiet" id="clearButton" type="button">Clear bench</button>
+          </div>
+        </header>
+
+        <!-- Empty bench: crop-mark drop zone -->
+        <section class="drop-zone" id="dropZone" tabindex="0" aria-label="Drop files">
+          <span class="crop tl"></span><span class="crop tr"></span><span class="crop bl"></span><span class="crop br"></span>
+          <div class="drop-body">
+            <span class="drop-icon" data-icon="drop"></span>
+            <h2 id="dropTitle">Drop images on the bench</h2>
+            <p id="dropHint">Convert, compress and resize in one pass. Originals are never touched.</p>
+            <div class="chips" id="dropChips"></div>
+            <div class="drop-actions">
+              <button class="btn accent" id="addButton" type="button"><span data-icon="plus"></span>Choose files…</button>
+              <span class="kbd">or ⌘O</span>
+            </div>
+          </div>
+        </section>
+
+        <!-- Washer: ExifTool missing -->
+        <section class="drop-zone setup-zone" id="exifMissing" hidden>
+          <span class="crop tl"></span><span class="crop tr"></span><span class="crop bl"></span><span class="crop br"></span>
+          <div class="drop-body">
+            <span class="drop-icon warn" data-icon="alert"></span>
+            <h2>Washer needs ExifTool</h2>
+            <p>ExifTool rewrites metadata without decoding a single pixel. Install it once with Homebrew — Metadata uses it too — then check again.</p>
+            <div class="command-line">
+              <span class="prompt">$</span><code id="brewCommand">brew install exiftool</code>
+              <button class="link" id="copyBrewButton" type="button">Copy</button>
+            </div>
+            <div class="drop-actions">
+              <button class="btn accent" id="checkExifButton" type="button">Check again</button>
+              <button class="link" id="locateExifButton" type="button">Locate exiftool…</button>
+            </div>
+            <p class="looked" id="exifLooked">Looked in /opt/homebrew/bin · /usr/local/bin · /usr/bin</p>
+          </div>
+        </section>
+
+        <!-- Loaded bench: compact drop strip -->
+        <section class="drop-strip" id="dropStrip">
+          <span data-icon="drop"></span>
+          <span class="strip-text" id="stripText">Drop more images here, or</span>
+          <button class="link" id="addMoreButton" type="button">Choose files…</button>
+          <span class="strip-meta" id="stripMeta"></span>
+        </section>
+
+        <!-- Job list -->
+        <section class="panel job-panel" id="jobPanel">
+          <header class="panel-head">
+            <h2>Job list</h2>
+            <span class="panel-meta" id="fileCount">0 files</span>
+          </header>
+          <ul class="file-list" id="fileList"></ul>
+        </section>
+
+        <!-- Contact sheet preview -->
+        <section class="panel sheet-panel" id="sheetPanel" hidden>
+          <header class="panel-head">
+            <h2>Sheet preview</h2>
+            <span class="panel-meta" id="sheetMeta"></span>
+          </header>
+          <div class="sheet-stage">
+            <div class="sheet-paper" id="sheetPreview"></div>
+            <p class="sheet-caption" id="sheetCaption"></p>
+          </div>
+        </section>
+
+        <!-- Washer -->
+        <section class="washer-view" id="washerView" hidden>
+          <div class="tally" id="washerTally"></div>
+          <div class="washer-grid">
+            <section class="panel washer-files">
+              <header class="panel-head">
+                <h2>Files</h2>
+                <span class="panel-meta" id="washerFilesMeta"></span>
+              </header>
+              <ul class="washer-file-list" id="washerFileList"></ul>
+              <p class="panel-foot" id="washerFilesFoot">Code-like = script tags, shell calls, eval(), base64 blobs or prompt-injection phrasing hidden in a text field.</p>
+            </section>
+            <section class="panel washer-detail" id="washerDetail"></section>
+          </div>
+        </section>
+
+        <!-- Results -->
+        <section class="panel results-panel" id="resultsPanel">
+          <header class="panel-head">
+            <h2>Results</h2>
+            <span class="panel-meta" id="statusText">Nothing run yet</span>
+          </header>
+          <div class="results" id="results"></div>
+          <p class="results-empty" id="resultsEmpty">Exports land here after a run — reveal in Finder, copy paths, or drag straight into Figma.</p>
+        </section>
+      </section>
+
+      <!-- Job ticket -->
+      <aside class="ticket" aria-label="Job ticket">
+        <header class="ticket-head">
+          <span>Job ticket</span>
+          <span class="job-no" id="jobNo">No. 0001</span>
+        </header>
+
+        <div class="ticket-body">
+          <div class="field">
+            <span class="label">Save to</span>
+            <div class="path-field">
+              <span data-icon="folder"></span>
+              <button class="path-text" id="openOutputButton" type="button" title="Open folder"><span id="outputPath">Loading…</span></button>
+              <button class="link" id="resetOutputButton" type="button" hidden>Reset</button>
+              <button class="link" id="chooseOutputButton" type="button">Change</button>
+            </div>
+          </div>
+
+          <!-- Image bench -->
+          <section class="settings" data-settings="images">
+            <label class="field">
+              <span class="label">Preset</span>
+              <span class="control select">
+                <select id="imagePreset">
+                  <option value="standard">Standard export</option>
+                  <option value="ddnc-shop">DDNC shop set</option>
+                </select>
+              </span>
+            </label>
+            <div class="field" id="ddncOrientationField">
+              <span class="label">DDNC orientation</span>
+              <select id="ddncOrientation" class="segmented">
+                <option value="portrait">Portrait</option>
+                <option value="landscape">Landscape</option>
+              </select>
+            </div>
+            <div class="field">
+              <span class="label">Format</span>
+              <select id="imageFormat" class="segmented">
+                <option value="webp">WebP</option>
+                <option value="avif">AVIF</option>
+                <option value="jpeg">JPEG</option>
+                <option value="png">PNG</option>
+                <option value="tiff">TIFF</option>
+              </select>
+            </div>
+            <div class="field">
+              <span class="label split">Quality <output id="qualityValue">82</output></span>
+              <input id="imageQuality" class="range" type="range" min="1" max="100" value="82" />
+              <span class="range-scale"><span>1</span><span>50</span><span>100</span></span>
+            </div>
+            <div class="field-row">
+              <label class="field">
+                <span class="label">Longest edge</span>
+                <span class="control"><input id="longestEdge" type="number" min="0" placeholder="Original" /><span class="unit">PX</span></span>
+              </label>
+              <label class="field">
+                <span class="label">Effort</span>
+                <span class="control"><input id="imageEffort" type="number" min="0" max="6" value="4" /><span class="unit">/ 6</span></span>
+              </label>
+            </div>
+            <div class="checks">
+              <label class="check"><input id="lossless" type="checkbox" /><span class="box"></span>Lossless</label>
+              <label class="check"><input id="keepMetadata" type="checkbox" /><span class="box"></span>Keep metadata</label>
+              <label class="check"><input id="noUpscale" type="checkbox" checked /><span class="box"></span>Do not upscale</label>
+            </div>
+            <div class="note" id="ddncNote">
+              <strong>DDNC shop set</strong>
+              <p>Exports the selected portrait or landscape desktop, mobile and thumbnail variants with clear filename suffixes.</p>
+            </div>
+            <div class="note">
+              <strong>WebP note</strong>
+              <p>Start at quality 82, effort 4. Use 88–95 or lossless for logos, screenshots and text-heavy artwork.</p>
+            </div>
+          </section>
+
+          <!-- Batch renamer -->
+          <section class="settings" data-settings="rename">
+            <div class="field-row">
+              <label class="field"><span class="label">Prefix</span><span class="control"><input id="renamePrefix" type="text" placeholder="project" /></span></label>
+              <label class="field"><span class="label">Suffix</span><span class="control"><input id="renameSuffix" type="text" placeholder="web" /></span></label>
+            </div>
+            <div class="field-row">
+              <label class="field"><span class="label">Start</span><span class="control"><input id="renameStart" type="number" min="0" value="1" /></span></label>
+              <label class="field"><span class="label">Padding</span><span class="control"><input id="renamePadding" type="number" min="1" max="5" value="2" /><span class="unit">DIGITS</span></span></label>
+            </div>
+            <div class="field-row">
+              <label class="field"><span class="label">Find</span><span class="control"><input id="renameFind" type="text" placeholder="@2x" /></span></label>
+              <label class="field"><span class="label">Replace</span><span class="control"><input id="renameReplace" type="text" placeholder="" /></span></label>
+            </div>
+            <div class="field">
+              <span class="label">Case</span>
+              <select id="caseMode" class="segmented">
+                <option value="lower">lower</option>
+                <option value="keep">keep</option>
+                <option value="title">Title</option>
+                <option value="upper">UPPER</option>
+              </select>
+            </div>
+            <div class="checks">
+              <label class="check"><input id="sequence" type="checkbox" checked /><span class="box"></span>Add sequence</label>
+              <label class="check"><input id="spacesToHyphens" type="checkbox" checked /><span class="box"></span>Spaces to hyphens</label>
+              <label class="check"><input id="figmaPreset" type="checkbox" /><span class="box"></span>Figma cleanup preset</label>
+            </div>
+            <div class="note gold" id="renamePreview">
+              <strong>Rename preview</strong>
+              <p>Drop a file to preview its new name.</p>
+            </div>
+          </section>
+
+          <!-- Palette puller -->
+          <section class="settings" data-settings="palette">
+            <label class="field">
+              <span class="label">Colours</span>
+              <span class="control"><input id="paletteCount" type="number" min="3" max="16" value="8" /><span class="unit">SWATCHES</span></span>
+            </label>
+            <div class="note">
+              <strong>Palette puller</strong>
+              <p>Use one image at a time for cleaner swatches. Results include copy-ready HEX, RGB and CSS variables.</p>
+            </div>
+          </section>
+
+          <!-- Contact sheet -->
+          <section class="settings" data-settings="contact">
+            <div class="field">
+              <span class="label">Strip</span>
+              <select id="sheetStock" class="segmented">
+                <option value="BW">BW</option>
+                <option value="C41" selected>C41</option>
+                <option value="E6">E6</option>
+                <option value="DIGITAL">Digital</option>
+              </select>
+            </div>
+            <div class="field">
+              <span class="label">Frame size</span>
+              <select id="sheetFrameSize" class="segmented">
+                <option value="35mm">35mm</option>
+                <option value="120mm">120</option>
+                <option value="dx">DX</option>
+              </select>
+            </div>
+            <div class="field-row">
+              <label class="field"><span class="label">Columns</span><span class="control"><input id="sheetColumns" type="number" min="1" max="8" value="4" /><span class="unit">COL</span></span></label>
+              <label class="field"><span class="label">Tile width</span><span class="control"><input id="sheetWidth" type="number" min="120" max="640" value="260" /><span class="unit">PX</span></span></label>
+            </div>
+            <div class="field">
+              <span class="label">Export</span>
+              <select id="sheetFormat" class="segmented">
+                <option value="png">PNG</option>
+                <option value="jpg">JPG</option>
+                <option value="pdf">PDF</option>
+              </select>
+            </div>
+            <div class="field-row">
+              <div class="field">
+                <span class="label">Resolution</span>
+                <select id="sheetResolution" class="segmented">
+                  <option value="web">Web</option>
+                  <option value="print">Print</option>
+                </select>
+              </div>
+              <div class="field">
+                <span class="label">Paper</span>
+                <select id="sheetBackground" class="segmented">
+                  <option value="dark">Dark</option>
+                  <option value="light">Light</option>
+                </select>
+              </div>
+            </div>
+            <div class="checks">
+              <label class="check"><input id="sheetFrame" type="checkbox" checked /><span class="box"></span>Use film-strip frame</label>
+              <label class="check"><input id="sheetLabels" type="checkbox" checked /><span class="box"></span>Caption from EXIF</label>
+            </div>
+          </section>
+
+          <!-- Type cabinet -->
+          <section class="settings" data-settings="type">
+            <label class="field"><span class="label">Preview text</span><span class="control"><input id="fontPreviewText" type="text" value="The quick brown fox jumps over 0123456789" /></span></label>
+            <div class="field">
+              <span class="label">Convert to</span>
+              <select id="fontConvertFormat" class="segmented">
+                <option value="woff">WOFF webfont</option>
+              </select>
+            </div>
+            <div class="checks">
+              <label class="check"><input id="convertFonts" type="checkbox" /><span class="box"></span>Convert TTF/OTF to webfont</label>
+            </div>
+            <div class="note">
+              <strong>Type cabinet</strong>
+              <p>Drop TTF, OTF, WOFF or WOFF2 files to inspect and preview. Conversion currently exports reliable WOFF webfonts.</p>
+            </div>
+          </section>
+
+          <!-- Metadata -->
+          <section class="settings" data-settings="metadata">
+            <label class="field">
+              <span class="label">Camera</span>
+              <span class="control select">
+                <select id="metaCamera">
+                  <option value="">No change</option>
+                  <option>Mamiya C220</option>
+                  <option>Nikon F3</option>
+                  <option>Minolta X700</option>
+                  <option>Pentacon 6</option>
+                  <option>Mamiya 645 Pro</option>
+                </select>
+              </span>
+            </label>
+            <label class="field"><span class="label">Lens</span><span class="control"><input id="metaLens" type="text" placeholder="Lens make and name" /></span></label>
+            <div class="field-row">
+              <label class="field">
+                <span class="label">Aperture</span>
+                <span class="control select">
+                  <select id="metaAperture">
+                    <option value="">—</option>
+                    <option>1.2</option><option>1.4</option><option>1.7</option><option>1.8</option><option>2</option><option>2.8</option><option>3.5</option><option>4</option><option>5.6</option><option>8</option><option>11</option><option>16</option><option>22</option><option>32</option>
+                  </select>
+                </span>
+              </label>
+              <label class="field">
+                <span class="label">Exposure</span>
+                <span class="control select">
+                  <select id="metaExposure">
+                    <option value="">—</option>
+                    <option>1/1000</option><option>1/500</option><option>1/250</option><option>1/125</option><option>1/60</option><option>1/30</option><option>1/15</option><option>1/8</option><option>1/4</option><option>1/2</option><option>1</option><option>Bulb</option>
+                  </select>
+                </span>
+              </label>
+            </div>
+            <label class="field">
+              <span class="label">Film</span>
+              <span class="control select"><select id="metaFilm"></select></span>
+            </label>
+            <div class="field-row">
+              <label class="field"><span class="label">Custom film</span><span class="control"><input id="metaFilmCustom" type="text" placeholder="Optional" /></span></label>
+              <label class="field">
+                <span class="label">ISO</span>
+                <span class="control select">
+                  <select id="metaIso">
+                    <option value="">—</option>
+                    <option>25</option><option>50</option><option>64</option><option>100</option><option>125</option><option>160</option><option>200</option><option>320</option><option>400</option><option>640</option><option>800</option><option>1200</option><option>1600</option><option>3200</option>
+                  </select>
+                </span>
+              </label>
+            </div>
+            <label class="field"><span class="label">Notes</span><span class="control"><input id="metaNotes" type="text" placeholder="Development, scan notes, location…" /></span></label>
+            <div class="checks">
+              <label class="check"><input id="metadataWrite" type="checkbox" /><span class="box"></span>Write metadata to the files on the bench</label>
+            </div>
+          </section>
+
+          <!-- Washer -->
+          <section class="settings" data-settings="washer">
+            <label class="field">
+              <span class="label">Copy suffix</span>
+              <span class="control"><input id="washerSuffix" type="text" value="-washed" spellcheck="false" /><span class="unit">SAME EXT</span></span>
+            </label>
+            <div class="field">
+              <span class="label">Method</span>
+              <div class="readout"><span>Rewrite tags, keep pixels</span><span class="unit">LOSSLESS</span></div>
+            </div>
+            <div class="field">
+              <span class="label">Keep</span>
+              <div class="checks">
+                <label class="check"><input id="keepIcc" type="checkbox" checked /><span class="box"></span>Colour profile (ICC) — avoids colour shifts</label>
+                <label class="check"><input id="keepOrientation" type="checkbox" checked /><span class="box"></span>Orientation — keeps rotation correct</label>
+                <label class="check"><input id="keepCopyright" type="checkbox" /><span class="box"></span>Copyright and creator</label>
+              </div>
+            </div>
+            <div class="note">
+              <strong>Originals stay put</strong>
+              <p>Washer writes a new <span id="suffixEcho">-washed</span> copy and never edits the source. Pixels are not decoded or recompressed, so quality is identical.</p>
+            </div>
+            <span class="tool-status" id="ticketExif"><i class="dot"></i><span>Checking ExifTool…</span></span>
+          </section>
+
+          <!-- Figma reader -->
+          <section class="settings" data-settings="figma">
+            <div class="checks">
+              <label class="check"><input id="figmaExportCss" type="checkbox" checked /><span class="box"></span>Export CSS variables</label>
+              <label class="check"><input id="figmaExportText" type="checkbox" checked /><span class="box"></span>Export text report</label>
+              <label class="check"><input id="figmaExportJson" type="checkbox" checked /><span class="box"></span>Export clean JSON</label>
+              <label class="check"><input id="figmaExportIcons" type="checkbox" checked /><span class="box"></span>Export SVG icons</label>
+            </div>
+            <div class="note">
+              <strong>Figma reader</strong>
+              <p>Use JSON from the Universal Figma JSON Exporter. ReproKit extracts local and used variables, styles and icon SVGs into a tidy folder.</p>
+            </div>
+            <div class="note">
+              <strong>Best use</strong>
+              <p>Export a focused selection or current page when you only need tokens and styles for one design-system area.</p>
+            </div>
+          </section>
+
+          <!-- Handoff pack -->
+          <section class="settings" data-settings="handoff">
+            <label class="field"><span class="label">Pack name</span><span class="control"><input id="packName" type="text" placeholder="Client-Handoff" /></span></label>
+            <div class="note">
+              <strong>Handoff pack</strong>
+              <p>Files are sorted into images, fonts, docs and assets, then zipped with a small README.</p>
+            </div>
+          </section>
+        </div>
+
+        <footer class="ticket-foot">
+          <div class="run-line">
+            <span id="runLine">No files on the bench</span>
+            <span id="runLineRight">—</span>
+          </div>
+          <div class="run-progress" id="runProgress" hidden><i id="runProgressBar"></i></div>
+          <button class="btn primary block" id="runButton" type="button">Process images</button>
+          <button class="btn quiet block" id="stopButton" type="button" hidden>Stop after this file</button>
+          <p class="ticket-hint" id="ticketHint">⌘↵ run · ⌘⌫ clear bench</p>
+        </footer>
+      </aside>
+    </main>
+    <script src="./app.js"></script>
+  </body>
+</html>

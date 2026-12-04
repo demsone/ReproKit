@@ -1,0 +1,14 @@
+node_modules/
+release/
+assets/icon.iconset/
+assets/icon.icns
+assets/icon-1024.png
+.DS_Store
+npm-debug.log*
+tmp-verification/
+ux-review-tmp/
+
+# Large Photoshop / scan working files (kept on disk, not in git)
+*.psd
+*.psb
+design/dev/*.tif

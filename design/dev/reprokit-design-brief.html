@@ -1,0 +1,1354 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>ReproKit — Design Brief v1.5</title>
+<style>
+  /* ── Reset & base ────────────────────────────────────────── */
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    /* Extracted token set — source of truth from styles.css */
+    --ink:     #ece3d0;
+    --muted:   #aaa08c;
+    --dim:     #756d60;
+    --bench:   #141414;
+    --panel:   #20201d;
+    --panel-2: #292824;
+    --line:    #48443c;
+    --red:     #c24b3e;
+    --cyan:    #36a9a1;
+    --paper:   #e8d8b8;
+    --gold:    #d0a751;
+    --ok:      #78b35d;
+    --bad:     #e06050;
+
+    --shadow: 0 22px 70px rgba(0,0,0,.35);
+    --r: 8px;
+
+    font-family: Inter, ui-sans-serif, system-ui, -apple-system, sans-serif;
+    font-size: 14px;
+    color: var(--ink);
+    background: var(--bench);
+    color-scheme: dark;
+  }
+
+  /* ── Page layout ─────────────────────────────────────────── */
+  body {
+    padding: 64px 72px;
+    max-width: 1440px;
+    margin: 0 auto;
+    background:
+      linear-gradient(90deg, rgba(232,216,184,.03) 1px, transparent 1px),
+      linear-gradient(180deg, rgba(232,216,184,.025) 1px, transparent 1px),
+      radial-gradient(circle at 15% 0%, rgba(194,75,62,.12), transparent 32%),
+      var(--bench);
+    background-size: 28px 28px, 28px 28px, 100vw 100vh, auto;
+  }
+
+  section { margin-top: 64px; }
+  section:first-child { margin-top: 0; }
+
+  /* ── Typography ──────────────────────────────────────────── */
+  .doc-kicker {
+    display: block;
+    margin-bottom: 8px;
+    color: var(--cyan);
+    font-size: 11px;
+    font-weight: 900;
+    letter-spacing: .1em;
+    text-transform: uppercase;
+  }
+
+  .doc-title {
+    font-size: 52px;
+    font-weight: 900;
+    line-height: 1;
+    color: var(--ink);
+  }
+
+  .doc-sub {
+    margin-top: 14px;
+    font-size: 18px;
+    color: var(--muted);
+    max-width: 640px;
+    line-height: 1.5;
+  }
+
+  .section-label {
+    display: block;
+    margin-bottom: 20px;
+    color: var(--cyan);
+    font-size: 11px;
+    font-weight: 900;
+    letter-spacing: .12em;
+    text-transform: uppercase;
+    padding-bottom: 10px;
+    border-bottom: 1px solid var(--line);
+  }
+
+  h2 {
+    font-size: 22px;
+    font-weight: 850;
+    color: var(--ink);
+    margin-bottom: 6px;
+  }
+
+  h3 {
+    font-size: 13px;
+    font-weight: 850;
+    color: var(--muted);
+    text-transform: uppercase;
+    letter-spacing: .08em;
+    margin-bottom: 12px;
+  }
+
+  p {
+    font-size: 14px;
+    line-height: 1.6;
+    color: var(--muted);
+  }
+
+  /* ── Grid helpers ────────────────────────────────────────── */
+  .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  .grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
+  .grid-4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; }
+  .grid-5 { display: grid; grid-template-columns: repeat(5, 1fr); gap: 14px; }
+
+  /* ── Card ────────────────────────────────────────────────── */
+  .card {
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: var(--r);
+    padding: 18px;
+  }
+
+  /* ── Header block ────────────────────────────────────────── */
+  .header-block {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 40px;
+    margin-bottom: 48px;
+  }
+
+  .brand-row {
+    display: flex;
+    align-items: center;
+    gap: 18px;
+    margin-bottom: 18px;
+  }
+
+  .brand-mark {
+    display: grid;
+    place-items: center;
+    width: 64px;
+    height: 64px;
+    background: var(--red);
+    border: 2px solid var(--paper);
+    color: var(--paper);
+    font-size: 18px;
+    font-weight: 950;
+    flex-shrink: 0;
+  }
+
+  .brand-name { font-size: 28px; font-weight: 900; line-height: 1; }
+  .brand-tagline { font-size: 13px; color: var(--muted); margin-top: 5px; }
+
+  .meta-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 5px 12px;
+    border: 1px solid var(--line);
+    border-radius: 20px;
+    font-size: 12px;
+    color: var(--muted);
+    background: var(--panel-2);
+  }
+
+  .meta-chip strong { color: var(--ink); }
+
+  /* ── Color palette ───────────────────────────────────────── */
+  .color-swatch {
+    border-radius: var(--r);
+    overflow: hidden;
+    border: 1px solid rgba(255,255,255,.06);
+  }
+
+  .swatch-block {
+    height: 72px;
+  }
+
+  .swatch-info {
+    padding: 10px 12px;
+    background: var(--panel-2);
+  }
+
+  .swatch-name {
+    display: block;
+    font-size: 12px;
+    font-weight: 820;
+    color: var(--ink);
+  }
+
+  .swatch-hex {
+    display: block;
+    font-size: 11px;
+    color: var(--muted);
+    margin-top: 2px;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .swatch-role {
+    display: block;
+    font-size: 10px;
+    color: var(--dim);
+    margin-top: 3px;
+    text-transform: uppercase;
+    letter-spacing: .06em;
+  }
+
+  /* ── Type scale ──────────────────────────────────────────── */
+  .type-row {
+    display: flex;
+    align-items: baseline;
+    gap: 20px;
+    padding: 14px 0;
+    border-bottom: 1px solid var(--line);
+  }
+
+  .type-meta {
+    width: 130px;
+    flex-shrink: 0;
+    font-size: 11px;
+    color: var(--dim);
+  }
+
+  .type-sample { flex: 1; color: var(--ink); }
+
+  /* ── Buttons showcase ────────────────────────────────────── */
+  .btn-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px;
+    align-items: center;
+  }
+
+  .btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    min-height: 38px;
+    padding: 0 18px;
+    border: 0;
+    border-radius: var(--r);
+    font-family: inherit;
+    font-size: 14px;
+    font-weight: 850;
+    cursor: pointer;
+  }
+
+  .btn-primary   { background: var(--paper); color: #141414; }
+  .btn-secondary { background: var(--cyan); color: #141414; }
+  .btn-quiet     { background: transparent; color: var(--ink); border: 1px solid var(--line); }
+  .btn-text      { background: transparent; color: var(--cyan); }
+  .btn-mini      { min-height: 28px; padding: 0 10px; font-size: 12px; background: var(--paper); color: #141414; border-radius: 7px; }
+
+  /* ── Tool nav ────────────────────────────────────────────── */
+  .tool-nav {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    background: rgba(20,20,20,.88);
+    border: 1px solid var(--line);
+    border-radius: var(--r);
+    padding: 12px;
+    width: 260px;
+    flex-shrink: 0;
+  }
+
+  .tool-item {
+    display: grid;
+    grid-template-columns: 34px 1fr;
+    gap: 10px;
+    align-items: center;
+    min-height: 48px;
+    padding: 8px 10px;
+    border: 1px solid transparent;
+    border-radius: var(--r);
+    color: var(--muted);
+  }
+
+  .tool-item.active {
+    border-color: var(--line);
+    background: var(--panel-2);
+    color: var(--ink);
+  }
+
+  .tool-icon-chip {
+    display: grid;
+    place-items: center;
+    width: 32px;
+    height: 32px;
+    background: var(--paper);
+    color: #141414;
+    font-size: 10px;
+    font-weight: 950;
+  }
+
+  .tool-item.active .tool-icon-chip { background: var(--cyan); }
+
+  .tool-item-name  { display: block; font-size: 13px; font-weight: 820; }
+  .tool-item-desc  { display: block; font-size: 11px; color: var(--dim); margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+  /* ── App shell preview ───────────────────────────────────── */
+  .shell-preview {
+    display: grid;
+    grid-template-columns: 260px 1fr;
+    height: 420px;
+    border: 1px solid var(--line);
+    border-radius: var(--r);
+    overflow: hidden;
+    box-shadow: var(--shadow);
+  }
+
+  .shell-rail {
+    background: rgba(20,20,20,.92);
+    border-right: 1px solid var(--line);
+    padding: 28px 14px 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 18px;
+  }
+
+  .shell-stage {
+    background: var(--bench);
+    padding: 28px 20px 20px;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    overflow: hidden;
+  }
+
+  .masthead-mock {
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 20px;
+  }
+
+  .kicker-mock {
+    font-size: 11px;
+    font-weight: 900;
+    color: var(--cyan);
+    text-transform: uppercase;
+    letter-spacing: .1em;
+    margin-bottom: 4px;
+  }
+
+  .h1-mock {
+    font-size: 28px;
+    font-weight: 900;
+    line-height: 1;
+  }
+
+  .drop-zone-mock {
+    display: grid;
+    grid-template-columns: 64px 1fr auto;
+    align-items: center;
+    gap: 14px;
+    padding: 16px;
+    border: 1px dashed rgba(232,216,184,.35);
+    border-radius: var(--r);
+    background: rgba(32,32,29,.9);
+    flex-shrink: 0;
+  }
+
+  .drop-badge-mock {
+    display: grid;
+    place-items: center;
+    width: 60px;
+    height: 60px;
+    background: #161614;
+    border: 2px solid var(--line);
+    color: var(--paper);
+    font-size: 10px;
+    font-weight: 950;
+  }
+
+  .workbench-mock {
+    display: grid;
+    grid-template-columns: 1fr 280px;
+    gap: 14px;
+    flex: 1;
+    min-height: 0;
+  }
+
+  .panel-mock {
+    background: rgba(32,32,29,.9);
+    border: 1px solid var(--line);
+    border-radius: var(--r);
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+  }
+
+  .panel-head-mock {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 10px 14px;
+    border-bottom: 1px solid var(--line);
+    font-size: 13px;
+    font-weight: 850;
+  }
+
+  .panel-head-mock span { font-size: 11px; color: var(--muted); font-weight: 760; }
+
+  .file-row-mock {
+    display: grid;
+    grid-template-columns: 36px 1fr 28px;
+    align-items: center;
+    gap: 8px;
+    padding: 6px 10px;
+    border-bottom: 1px solid rgba(72,68,60,.4);
+  }
+
+  .ext-badge {
+    display: grid;
+    place-items: center;
+    width: 34px;
+    height: 34px;
+    background: var(--gold);
+    color: #141414;
+    font-size: 9px;
+    font-weight: 950;
+    text-transform: uppercase;
+  }
+
+  .file-info-name { font-size: 12px; font-weight: 800; }
+  .file-info-path { font-size: 10px; color: var(--dim); }
+
+  /* ── Component cards ─────────────────────────────────────── */
+  .comp-card {
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: var(--r);
+    padding: 20px;
+  }
+
+  .comp-label {
+    font-size: 11px;
+    font-weight: 900;
+    text-transform: uppercase;
+    letter-spacing: .08em;
+    color: var(--cyan);
+    margin-bottom: 14px;
+  }
+
+  /* ── File row full ───────────────────────────────────────── */
+  .file-row-full {
+    display: grid;
+    grid-template-columns: 40px 1fr 28px;
+    align-items: center;
+    gap: 10px;
+    padding: 8px 10px;
+    border: 1px solid #39362f;
+    border-radius: var(--r);
+    background: #181816;
+    min-height: 58px;
+  }
+
+  /* ── Result card ─────────────────────────────────────────── */
+  .result-card-demo {
+    padding: 12px;
+    border: 1px solid #39362f;
+    border-radius: var(--r);
+    background: #181816;
+    min-height: 96px;
+  }
+
+  .result-card-demo.ok { border-color: rgba(120,179,93,.45); }
+  .result-card-demo.bad { border-color: rgba(224,96,80,.45); }
+
+  .result-card-demo strong { display: block; font-size: 13px; color: var(--ink); margin-bottom: 5px; }
+  .result-card-demo span  { font-size: 12px; color: var(--muted); line-height: 1.4; }
+
+  /* ── Drop zone full ──────────────────────────────────────── */
+  .drop-zone-full {
+    display: grid;
+    grid-template-columns: 74px 1fr auto;
+    align-items: center;
+    gap: 16px;
+    padding: 18px;
+    border: 1px dashed rgba(232,216,184,.38);
+    border-radius: var(--r);
+    background: rgba(32,32,29,.92);
+    box-shadow: var(--shadow);
+  }
+
+  .drop-badge-full {
+    display: grid;
+    place-items: center;
+    width: 72px;
+    height: 72px;
+    background: #161614;
+    border: 2px solid var(--line);
+    color: var(--paper);
+    font-size: 12px;
+    font-weight: 950;
+  }
+
+  /* ── Tip card ────────────────────────────────────────────── */
+  .tip-card-demo {
+    padding: 12px;
+    border: 1px solid rgba(54,169,161,.34);
+    border-radius: var(--r);
+    background: rgba(54,169,161,.08);
+  }
+
+  .tip-card-demo strong {
+    display: block;
+    font-size: 11px;
+    font-weight: 900;
+    text-transform: uppercase;
+    color: var(--cyan);
+    margin-bottom: 5px;
+  }
+
+  .tip-card-demo p { font-size: 12px; line-height: 1.45; color: var(--muted); }
+
+  /* ── Brief sections ──────────────────────────────────────── */
+  .brief-block {
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: var(--r);
+    padding: 24px;
+  }
+
+  .brief-block + .brief-block { margin-top: 14px; }
+
+  .brief-block h2 { font-size: 17px; font-weight: 860; margin-bottom: 10px; }
+
+  .brief-block p { font-size: 14px; line-height: 1.65; }
+
+  .brief-block p + p { margin-top: 10px; }
+
+  .tag-row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+
+  .tag {
+    padding: 5px 12px;
+    border-radius: 20px;
+    font-size: 12px;
+    font-weight: 820;
+  }
+
+  .tag-keep   { background: rgba(120,179,93,.15); color: var(--ok); border: 1px solid rgba(120,179,93,.3); }
+  .tag-evolve { background: rgba(54,169,161,.12); color: var(--cyan); border: 1px solid rgba(54,169,161,.3); }
+  .tag-rethink { background: rgba(208,167,81,.12); color: var(--gold); border: 1px solid rgba(208,167,81,.3); }
+
+  /* ── Spacing scale ───────────────────────────────────────── */
+  .space-row { display: flex; align-items: flex-end; gap: 6px; }
+  .space-block {
+    background: rgba(54,169,161,.3);
+    border: 1px solid rgba(54,169,161,.5);
+    border-radius: 3px;
+  }
+
+  /* ── Divider ─────────────────────────────────────────────── */
+  .divider { border: 0; border-top: 1px solid var(--line); margin: 64px 0; }
+
+  /* ── Annotation ──────────────────────────────────────────── */
+  .annotation {
+    display: flex;
+    gap: 10px;
+    padding: 12px 14px;
+    border-left: 2px solid var(--cyan);
+    background: rgba(54,169,161,.06);
+    border-radius: 0 var(--r) var(--r) 0;
+    margin-top: 14px;
+  }
+
+  .annotation p { font-size: 13px; color: var(--muted); line-height: 1.5; margin: 0; }
+  .annotation strong { color: var(--cyan); }
+
+  /* ── Tool inventory table ────────────────────────────────── */
+  .tool-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 13px;
+  }
+
+  .tool-table th {
+    text-align: left;
+    padding: 10px 14px;
+    border-bottom: 2px solid var(--line);
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: .08em;
+    color: var(--muted);
+    font-weight: 820;
+  }
+
+  .tool-table td {
+    padding: 12px 14px;
+    border-bottom: 1px solid rgba(72,68,60,.5);
+    color: var(--muted);
+    vertical-align: top;
+  }
+
+  .tool-table td:first-child { color: var(--ink); font-weight: 800; }
+
+  .ext-chip {
+    display: inline-grid;
+    place-items: center;
+    width: 34px;
+    height: 28px;
+    background: var(--gold);
+    color: #141414;
+    font-size: 8px;
+    font-weight: 950;
+    text-transform: uppercase;
+    border-radius: 4px;
+    margin-right: 4px;
+  }
+
+  .ext-chip.cyan { background: var(--cyan); }
+  .ext-chip.red { background: var(--red); }
+
+  input, select {
+    font-family: inherit;
+    font-size: 13px;
+    height: 36px;
+    padding: 0 10px;
+    border: 1px solid var(--line);
+    border-radius: var(--r);
+    color: var(--ink);
+    background: #151513;
+    width: 100%;
+  }
+
+  label {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    font-size: 12px;
+    font-weight: 820;
+    color: var(--muted);
+  }
+</style>
+</head>
+<body>
+
+<!-- ═══════════════════════════════════════════════════════════
+     COVER
+═══════════════════════════════════════════════════════════ -->
+<section>
+  <div class="header-block">
+    <div>
+      <div class="brand-row">
+        <div class="brand-mark">RK</div>
+        <div>
+          <div class="brand-name">ReproKit</div>
+          <div class="brand-tagline">Camera-ready production toolkit for designers</div>
+        </div>
+      </div>
+      <span class="doc-kicker">Design Brief · Seed Document</span>
+      <div class="doc-title">Redesign<br>Direction</div>
+      <p class="doc-sub">A full extraction of ReproKit's current visual language — tokens, components, layout — plus a brief for the next design iteration. Hand this to Claude Design or import via html.to.design.</p>
+    </div>
+    <div style="display:flex; flex-direction:column; gap:10px; flex-shrink:0; padding-top:20px;">
+      <div class="meta-chip"><strong>Version</strong> 1.5.0 → 2.0</div>
+      <div class="meta-chip"><strong>Platform</strong> macOS Electron</div>
+      <div class="meta-chip"><strong>By</strong> Entero Tools</div>
+      <div class="meta-chip"><strong>Tokens from</strong> styles.css</div>
+      <div class="meta-chip"><strong>Layout</strong> 260px rail + stage</div>
+    </div>
+  </div>
+</section>
+
+<hr class="divider">
+
+<!-- ═══════════════════════════════════════════════════════════
+     1. WHAT REPROKIT IS
+═══════════════════════════════════════════════════════════ -->
+<section>
+  <span class="section-label">01 — Product</span>
+
+  <div class="grid-2" style="gap:14px; margin-top:0;">
+    <div class="brief-block">
+      <h2>What it is</h2>
+      <p>ReproKit is a macOS desktop app for designers doing production work — image conversion, asset naming, font inspection, color extraction, contact sheets, EXIF metadata editing, Figma token export, and client handoff packing. Everything a designer needs to get files camera-ready.</p>
+      <p>It's an Electron app with a single-window layout: a fixed sidebar nav and a main stage that swaps content per tool. Files are dropped in, settings adjusted in a ticket panel, then a job is run.</p>
+    </div>
+
+    <div class="brief-block">
+      <h2>Who uses it</h2>
+      <p>Designers and design-adjacent production roles who work with mixed file types daily — especially photographers using Figma, handling film scans, and producing web assets. The tool is opinionated and fast: it's not a general-purpose utility, it solves specific designer pain points.</p>
+      <p>Users are technical enough to understand format options, file paths, and export pipelines. The UI can be dense and capable — it doesn't need to be simplified, just elevated.</p>
+    </div>
+  </div>
+</section>
+
+<hr class="divider">
+
+<!-- ═══════════════════════════════════════════════════════════
+     2. COLOR SYSTEM
+═══════════════════════════════════════════════════════════ -->
+<section>
+  <span class="section-label">02 — Color tokens (extracted from styles.css)</span>
+
+  <div class="grid-5" style="margin-bottom:16px;">
+    <div class="color-swatch">
+      <div class="swatch-block" style="background:#ece3d0;"></div>
+      <div class="swatch-info">
+        <span class="swatch-name">--ink</span>
+        <span class="swatch-hex">#ece3d0</span>
+        <span class="swatch-role">Primary text</span>
+      </div>
+    </div>
+    <div class="color-swatch">
+      <div class="swatch-block" style="background:#aaa08c;"></div>
+      <div class="swatch-info">
+        <span class="swatch-name">--muted</span>
+        <span class="swatch-hex">#aaa08c</span>
+        <span class="swatch-role">Secondary text</span>
+      </div>
+    </div>
+    <div class="color-swatch">
+      <div class="swatch-block" style="background:#756d60;"></div>
+      <div class="swatch-info">
+        <span class="swatch-name">--dim</span>
+        <span class="swatch-hex">#756d60</span>
+        <span class="swatch-role">Tertiary / paths</span>
+      </div>
+    </div>
+    <div class="color-swatch">
+      <div class="swatch-block" style="background:#e8d8b8;"></div>
+      <div class="swatch-info">
+        <span class="swatch-name">--paper</span>
+        <span class="swatch-hex">#e8d8b8</span>
+        <span class="swatch-role">Primary CTA surface</span>
+      </div>
+    </div>
+    <div class="color-swatch">
+      <div class="swatch-block" style="background:#d0a751;"></div>
+      <div class="swatch-info">
+        <span class="swatch-name">--gold</span>
+        <span class="swatch-hex">#d0a751</span>
+        <span class="swatch-role">File type badges</span>
+      </div>
+    </div>
+  </div>
+
+  <div class="grid-5">
+    <div class="color-swatch">
+      <div class="swatch-block" style="background:#141414;"></div>
+      <div class="swatch-info">
+        <span class="swatch-name">--bench</span>
+        <span class="swatch-hex">#141414</span>
+        <span class="swatch-role">App background</span>
+      </div>
+    </div>
+    <div class="color-swatch">
+      <div class="swatch-block" style="background:#20201d;"></div>
+      <div class="swatch-info">
+        <span class="swatch-name">--panel</span>
+        <span class="swatch-hex">#20201d</span>
+        <span class="swatch-role">Panel / card bg</span>
+      </div>
+    </div>
+    <div class="color-swatch">
+      <div class="swatch-block" style="background:#292824;"></div>
+      <div class="swatch-info">
+        <span class="swatch-name">--panel-2</span>
+        <span class="swatch-hex">#292824</span>
+        <span class="swatch-role">Active states</span>
+      </div>
+    </div>
+    <div class="color-swatch">
+      <div class="swatch-block" style="background:#48443c;"></div>
+      <div class="swatch-info">
+        <span class="swatch-name">--line</span>
+        <span class="swatch-hex">#48443c</span>
+        <span class="swatch-role">Borders / dividers</span>
+      </div>
+    </div>
+    <div class="color-swatch">
+      <div class="swatch-block" style="background:#36a9a1;"></div>
+      <div class="swatch-info">
+        <span class="swatch-name">--cyan</span>
+        <span class="swatch-hex">#36a9a1</span>
+        <span class="swatch-role">Interactive accent</span>
+      </div>
+    </div>
+  </div>
+
+  <div class="grid-3" style="margin-top:14px;">
+    <div class="color-swatch">
+      <div class="swatch-block" style="background:#c24b3e;"></div>
+      <div class="swatch-info">
+        <span class="swatch-name">--red</span>
+        <span class="swatch-hex">#c24b3e</span>
+        <span class="swatch-role">Brand mark / logo background</span>
+      </div>
+    </div>
+    <div class="color-swatch">
+      <div class="swatch-block" style="background:#78b35d;"></div>
+      <div class="swatch-info">
+        <span class="swatch-name">--ok</span>
+        <span class="swatch-hex">#78b35d</span>
+        <span class="swatch-role">Success state</span>
+      </div>
+    </div>
+    <div class="color-swatch">
+      <div class="swatch-block" style="background:#e06050;"></div>
+      <div class="swatch-info">
+        <span class="swatch-name">--bad</span>
+        <span class="swatch-hex">#e06050</span>
+        <span class="swatch-role">Error / failure state</span>
+      </div>
+    </div>
+  </div>
+
+  <div class="annotation">
+    <p><strong>Character note:</strong> The palette is unusually warm for a dark-mode tool — cream/paper tones instead of white, amber-tinged darks instead of pure black, a red brand mark. This warm industrial feel is worth keeping. The cyan accent is the one cool note; it punches well against the warm field.</p>
+  </div>
+</section>
+
+<hr class="divider">
+
+<!-- ═══════════════════════════════════════════════════════════
+     3. TYPOGRAPHY
+═══════════════════════════════════════════════════════════ -->
+<section>
+  <span class="section-label">03 — Typography scale</span>
+
+  <div class="brief-block">
+    <div class="type-row">
+      <div class="type-meta">H1 · 34px / 900</div>
+      <div class="type-sample" style="font-size:34px; font-weight:900; line-height:1;">Make web-ready exports</div>
+    </div>
+    <div class="type-row">
+      <div class="type-meta">H2 · 22px / 850</div>
+      <div class="type-sample" style="font-size:22px; font-weight:850; line-height:1.1;">Drop files here</div>
+    </div>
+    <div class="type-row">
+      <div class="type-meta">H2 · 14px / 850</div>
+      <div class="type-sample" style="font-size:14px; font-weight:850;">Job list</div>
+    </div>
+    <div class="type-row">
+      <div class="type-meta">Kicker · 12px / 900 UC</div>
+      <div class="type-sample" style="font-size:12px; font-weight:900; text-transform:uppercase; letter-spacing:.08em; color:var(--cyan);">Image bench</div>
+    </div>
+    <div class="type-row">
+      <div class="type-meta">Tool name · 13px / 820</div>
+      <div class="type-sample" style="font-size:13px; font-weight:820;">Batch renamer</div>
+    </div>
+    <div class="type-row">
+      <div class="type-meta">Tool desc · 11px / 400</div>
+      <div class="type-sample" style="font-size:11px; color:var(--dim);">Asset naming · production filenames</div>
+    </div>
+    <div class="type-row">
+      <div class="type-meta">Label · 12px / 820</div>
+      <div class="type-sample" style="font-size:12px; font-weight:820; color:var(--muted);">Export preset</div>
+    </div>
+    <div class="type-row">
+      <div class="type-meta">Badge · 10px / 950 UC</div>
+      <div class="type-sample"><span class="ext-chip">WEBP</span><span class="ext-chip" style="background:var(--cyan);">JSON</span><span class="ext-chip" style="background:var(--red);">OTF</span></div>
+    </div>
+    <div class="type-row" style="border:0;">
+      <div class="type-meta">Ticket chip · 12px / 950 UC</div>
+      <div class="type-sample" style="font-size:12px; font-weight:950; text-transform:uppercase; color:var(--paper);">Job ticket</div>
+    </div>
+  </div>
+
+  <div class="annotation">
+    <p><strong>Weight note:</strong> ReproKit uses very heavy weights — 820, 850, 900, 950 — consistently. This is part of the industrial character. Inter handles these weights well. Any redesign should preserve the weight ladder; lightening it would kill the personality.</p>
+  </div>
+</section>
+
+<hr class="divider">
+
+<!-- ═══════════════════════════════════════════════════════════
+     4. APP SHELL LAYOUT
+═══════════════════════════════════════════════════════════ -->
+<section>
+  <span class="section-label">04 — App shell layout</span>
+
+  <div class="shell-preview">
+    <!-- Rail -->
+    <div class="shell-rail">
+      <div style="display:grid; grid-template-columns:52px 1fr; gap:10px; align-items:center; padding:0 4px; margin-bottom:4px;">
+        <div style="display:grid; place-items:center; width:52px; height:52px; background:var(--red); border:2px solid var(--paper); color:var(--paper); font-size:14px; font-weight:950;">RK</div>
+        <div>
+          <div style="font-size:18px; font-weight:900; line-height:1;">ReproKit</div>
+          <div style="font-size:11px; color:var(--muted); margin-top:4px;">Camera-ready tools</div>
+        </div>
+      </div>
+
+      <div style="display:flex; flex-direction:column; gap:5px;">
+        <div class="tool-item active">
+          <div class="tool-icon-chip">IMG</div>
+          <div><span class="tool-item-name">Image bench</span><span class="tool-item-desc">Convert, compress, resize</span></div>
+        </div>
+        <div class="tool-item">
+          <div class="tool-icon-chip">REN</div>
+          <div><span class="tool-item-name">Batch renamer</span><span class="tool-item-desc">Asset naming</span></div>
+        </div>
+        <div class="tool-item">
+          <div class="tool-icon-chip">COL</div>
+          <div><span class="tool-item-name">Palette puller</span><span class="tool-item-desc">Color sampling</span></div>
+        </div>
+        <div class="tool-item">
+          <div class="tool-icon-chip">TYP</div>
+          <div><span class="tool-item-name">Type cabinet</span><span class="tool-item-desc">Typography</span></div>
+        </div>
+        <div class="tool-item">
+          <div class="tool-icon-chip">SHT</div>
+          <div><span class="tool-item-name">Contact sheet</span><span class="tool-item-desc">Photo selects</span></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Stage -->
+    <div class="shell-stage">
+      <div class="masthead-mock">
+        <div>
+          <div class="kicker-mock">Image bench</div>
+          <div class="h1-mock">Make web-ready exports</div>
+        </div>
+        <div style="display:flex; gap:10px;">
+          <button class="btn btn-quiet" style="font-size:13px; min-height:34px; padding:0 14px;">Clear</button>
+          <button class="btn btn-primary" style="font-size:13px; min-height:34px; padding:0 16px;">Run tool</button>
+        </div>
+      </div>
+
+      <div class="drop-zone-mock">
+        <div class="drop-badge-mock">DROP</div>
+        <div>
+          <div style="font-size:16px; font-weight:850; margin-bottom:4px;">Drop files here</div>
+          <div style="font-size:12px; color:var(--muted);">Add images, fonts, or production files depending on the active tool.</div>
+        </div>
+        <button class="btn btn-secondary" style="font-size:13px; min-height:34px; padding:0 14px;">Choose files</button>
+      </div>
+
+      <div class="workbench-mock">
+        <div class="panel-mock">
+          <div class="panel-head-mock">Job list <span>3 files</span></div>
+          <div style="padding:8px; display:flex; flex-direction:column; gap:6px;">
+            <div class="file-row-mock">
+              <div class="ext-badge">JPEG</div>
+              <div><div class="file-info-name">campaign-hero.jpg</div><div class="file-info-path">/Desktop/Photos/</div></div>
+              <div style="font-size:12px; color:var(--muted); font-weight:900; text-align:center;">×</div>
+            </div>
+            <div class="file-row-mock">
+              <div class="ext-badge">PNG</div>
+              <div><div class="file-info-name">logo-mark.png</div><div class="file-info-path">/Desktop/Assets/</div></div>
+              <div style="font-size:12px; color:var(--muted); font-weight:900; text-align:center;">×</div>
+            </div>
+            <div class="file-row-mock">
+              <div class="ext-badge" style="background:var(--red); color:var(--paper);">TIFF</div>
+              <div><div class="file-info-name">scan-001.tif</div><div class="file-info-path">/Dropbox/Film/</div></div>
+              <div style="font-size:12px; color:var(--muted); font-weight:900; text-align:center;">×</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="panel-mock" style="padding:12px; border-color:var(--line); overflow:visible;">
+          <div class="panel-head-mock" style="padding:0 0 10px; margin-bottom:10px; border-bottom:1px solid var(--line);">
+            <span style="font-size:11px; font-weight:950; text-transform:uppercase; color:var(--paper); letter-spacing:.06em;">Job ticket</span>
+            <button class="btn btn-text" style="font-size:12px; min-height:auto; padding:0;">Output</button>
+          </div>
+          <div style="padding:10px; border:1px solid var(--line); border-radius:var(--r); background:#181816; margin-bottom:10px;">
+            <div style="font-size:11px; color:var(--muted); margin-bottom:3px;">Save to</div>
+            <div style="font-size:12px; font-weight:800; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">/Users/diego/Desktop/Exports</div>
+          </div>
+          <div style="display:flex; flex-direction:column; gap:8px;">
+            <label>Format <select><option>WebP</option></select></label>
+            <label>Quality <input type="number" value="82" style="width:100%;"></label>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="annotation" style="margin-top:14px;">
+    <p>Shell is a fixed 2-column grid: <strong>260px rail</strong> + fluid stage. Stage contains: masthead → drop zone → workbench (queue + ticket) → results. The rail uses <code>-webkit-app-region: drag</code> for window dragging. The blocky square icons (3-letter all-caps) are distinctive but crude — this is the main target for elevation.</p>
+  </div>
+</section>
+
+<hr class="divider">
+
+<!-- ═══════════════════════════════════════════════════════════
+     5. COMPONENT LIBRARY
+═══════════════════════════════════════════════════════════ -->
+<section>
+  <span class="section-label">05 — Component inventory</span>
+
+  <!-- Buttons -->
+  <div class="comp-card" style="margin-bottom:14px;">
+    <div class="comp-label">Buttons</div>
+    <div class="btn-row">
+      <button class="btn btn-primary">Run tool</button>
+      <button class="btn btn-secondary">Choose files</button>
+      <button class="btn btn-quiet">Clear</button>
+      <button class="btn btn-text">Output →</button>
+      <button class="btn btn-mini">Open in Finder</button>
+      <button class="btn btn-primary" disabled style="opacity:.45; cursor:not-allowed;">Run tool</button>
+    </div>
+    <div class="annotation" style="margin-top:14px;">
+      <p>Five button roles: <strong>Primary</strong> (paper/cream, main CTA), <strong>Secondary</strong> (cyan, file chooser), <strong>Quiet</strong> (outline, destructive/secondary), <strong>Text</strong> (cyan, inline actions), <strong>Mini</strong> (12px cream, result actions). All have 8px radius, heavy font weight.</p>
+    </div>
+  </div>
+
+  <!-- Drop zone -->
+  <div class="comp-card" style="margin-bottom:14px;">
+    <div class="comp-label">Drop zone</div>
+    <div class="drop-zone-full">
+      <div class="drop-badge-full">DROP</div>
+      <div>
+        <div style="font-size:18px; font-weight:850; margin-bottom:6px;">Drop files here</div>
+        <div style="font-size:13px; color:var(--muted);">Add images, fonts, or production files depending on the active tool.</div>
+      </div>
+      <button class="btn btn-secondary">Choose files</button>
+    </div>
+    <div class="annotation">
+      <p>3-column grid: square badge icon · title+hint · CTA. Dashed border goes solid cyan on drag-over. The square "DROP" badge is the current icon placeholder — prime candidate for a real icon system.</p>
+    </div>
+  </div>
+
+  <!-- File rows + result cards -->
+  <div class="grid-2" style="margin-bottom:14px; gap:14px;">
+    <div class="comp-card">
+      <div class="comp-label">File row (queue)</div>
+      <div style="display:flex; flex-direction:column; gap:8px;">
+        <div class="file-row-full">
+          <div class="ext-badge" style="width:40px; height:40px; display:grid; place-items:center; background:var(--gold); color:#141414; font-size:9px; font-weight:950; text-transform:uppercase;">WEBP</div>
+          <div><div style="font-size:13px; font-weight:800;">hero-image.webp</div><div style="font-size:11px; color:var(--dim); margin-top:2px;">/Desktop/Assets/</div></div>
+          <div style="display:grid; place-items:center; width:28px; height:28px; background:#2a2925; border-radius:var(--r); color:var(--muted); font-weight:900; font-size:13px;">×</div>
+        </div>
+        <div class="file-row-full">
+          <div class="ext-badge" style="width:40px; height:40px; display:grid; place-items:center; background:var(--cyan); color:#141414; font-size:9px; font-weight:950; text-transform:uppercase;">JSON</div>
+          <div><div style="font-size:13px; font-weight:800;">tokens-export.json</div><div style="font-size:11px; color:var(--dim); margin-top:2px;">/Dropbox/Design/</div></div>
+          <div style="display:grid; place-items:center; width:28px; height:28px; background:#2a2925; border-radius:var(--r); color:var(--muted); font-weight:900; font-size:13px;">×</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="comp-card">
+      <div class="comp-label">Result cards</div>
+      <div style="display:flex; flex-direction:column; gap:8px;">
+        <div class="result-card-demo ok">
+          <strong>hero-image.webp</strong>
+          <span>WebP · 82% quality · 1440px longest edge<br>4.2 MB → 312 KB (−93%)</span>
+          <button class="btn btn-mini" style="margin-top:8px;">Open file</button>
+        </div>
+        <div class="result-card-demo bad">
+          <strong>corrupt-scan.tif</strong>
+          <span>Could not decode image. File may be truncated or corrupt.</span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Tip card + form fields -->
+  <div class="grid-2" style="gap:14px; margin-bottom:14px;">
+    <div class="comp-card">
+      <div class="comp-label">Tip card</div>
+      <div class="tip-card-demo">
+        <strong>WebP tip</strong>
+        <p>Start at quality 82, effort 4, lossless off. Use 88–95 or lossless for logos, screenshots, text-heavy images, and sharp artwork.</p>
+      </div>
+      <div class="tip-card-demo" style="margin-top:10px;">
+        <strong>DDNC shop set</strong>
+        <p>Exports desktop main 528×793, mobile main 360×541, and product thumbnail 275×305 with clear filename suffixes.</p>
+      </div>
+    </div>
+
+    <div class="comp-card">
+      <div class="comp-label">Form fields (job ticket)</div>
+      <div style="display:flex; flex-direction:column; gap:10px;">
+        <label>Export preset
+          <select><option>Standard export</option><option>DDNC shop set</option></select>
+        </label>
+        <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px;">
+          <label>Format <select><option>WebP</option><option>AVIF</option><option>JPEG</option></select></label>
+          <label>Quality <input type="number" value="82"></label>
+        </div>
+        <div style="display:flex; align-items:center; gap:8px; font-size:12px; color:var(--muted); font-weight:820;">
+          <input type="checkbox" checked style="width:17px; height:17px; accent-color:var(--cyan); flex-shrink:0;"> Do not upscale
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<hr class="divider">
+
+<!-- ═══════════════════════════════════════════════════════════
+     6. TOOL INVENTORY
+═══════════════════════════════════════════════════════════ -->
+<section>
+  <span class="section-label">06 — Tool inventory (8 tools)</span>
+
+  <div class="brief-block">
+    <table class="tool-table">
+      <thead>
+        <tr>
+          <th>ID</th>
+          <th>Name</th>
+          <th>Kicker</th>
+          <th>Accepts</th>
+          <th>Output</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><span class="ext-chip">IMG</span></td>
+          <td>Image bench</td>
+          <td>Convert, compress, resize</td>
+          <td>JPG PNG TIFF WEBP AVIF</td>
+          <td>WebP / AVIF / JPEG / PNG / TIFF</td>
+        </tr>
+        <tr>
+          <td><span class="ext-chip" style="background:var(--muted);">REN</span></td>
+          <td>Batch renamer</td>
+          <td>Asset naming</td>
+          <td>Any files</td>
+          <td>Renamed copies in-place</td>
+        </tr>
+        <tr>
+          <td><span class="ext-chip" style="background:var(--ok);">COL</span></td>
+          <td>Palette puller</td>
+          <td>Color sampling</td>
+          <td>Images</td>
+          <td>HEX · RGB · CSS variables</td>
+        </tr>
+        <tr>
+          <td><span class="ext-chip" style="background:var(--paper); color:#141414;">TYP</span></td>
+          <td>Type cabinet</td>
+          <td>Typography</td>
+          <td>OTF TTF WOFF WOFF2</td>
+          <td>Preview + WOFF webfont</td>
+        </tr>
+        <tr>
+          <td><span class="ext-chip" style="background:var(--red);">SHT</span></td>
+          <td>Contact sheet</td>
+          <td>Photo selects</td>
+          <td>Images / folders</td>
+          <td>PNG or PDF contact sheet</td>
+        </tr>
+        <tr>
+          <td><span class="ext-chip" style="background:var(--dim);">EXF</span></td>
+          <td>Metadata</td>
+          <td>EXIF and film notes</td>
+          <td>Images (film scans)</td>
+          <td>EXIF-tagged JPEGs</td>
+        </tr>
+        <tr>
+          <td><span class="ext-chip" style="background:var(--cyan);">FIG</span></td>
+          <td>Figma reader</td>
+          <td>Variables and styles</td>
+          <td>Figma JSON exports</td>
+          <td>CSS vars · JSON · SVG icons</td>
+        </tr>
+        <tr>
+          <td><span class="ext-chip" style="background:var(--muted);">ZIP</span></td>
+          <td>Handoff pack</td>
+          <td>Production handoff</td>
+          <td>Any files</td>
+          <td>Sorted ZIP + README</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<hr class="divider">
+
+<!-- ═══════════════════════════════════════════════════════════
+     7. DESIGN BRIEF
+═══════════════════════════════════════════════════════════ -->
+<section>
+  <span class="section-label">07 — Redesign brief</span>
+
+  <div class="brief-block">
+    <h2>The brief in one sentence</h2>
+    <p>Evolve ReproKit from a blocky utility into a characterful, precision tool — keeping its warm dark palette and industrial weight, but adding visual hierarchy, a proper icon system, and spatial breathing room that makes the density feel intentional rather than cramped.</p>
+  </div>
+
+  <div class="brief-block" style="margin-top:14px;">
+    <h2>What to keep</h2>
+    <p>The warm-dark color system is a genuine differentiator — cream/paper tones, amber-tinted darks, and a terracotta-red brand mark read as something between a darkroom and a print shop. Keep all of it. The heavy Inter weights (820–950) give the tool a no-nonsense authority that fits the production context. The 2-column rail + stage structure is good information architecture; don't change the skeleton.</p>
+    <div class="tag-row">
+      <span class="tag tag-keep">Warm dark palette</span>
+      <span class="tag tag-keep">--red brand mark</span>
+      <span class="tag tag-keep">Heavy type weights</span>
+      <span class="tag tag-keep">Rail + stage layout</span>
+      <span class="tag tag-keep">Cyan as sole accent</span>
+      <span class="tag tag-keep">--paper primary CTA</span>
+      <span class="tag tag-keep">8px border radius</span>
+      <span class="tag tag-keep">Subtle grid background</span>
+    </div>
+  </div>
+
+  <div class="brief-block" style="margin-top:14px;">
+    <h2>What to evolve</h2>
+    <p>The rail icons (3-letter caps in a square) are the most obvious target. They communicate nothing visually beyond the label they sit next to. A small icon set — even a custom monoline style — would make the nav scan faster and give the app personality. The "RK" brand mark in the rail could be a real logomark. The drop zone "DROP" badge is a placeholder that never got replaced.</p>
+    <div class="tag-row">
+      <span class="tag tag-evolve">Rail icon system (replace 3-letter chips)</span>
+      <span class="tag tag-evolve">Brand mark / logo treatment</span>
+      <span class="tag tag-evolve">Drop zone badge (replace DROP)</span>
+      <span class="tag tag-evolve">File type badge colors (more variety)</span>
+      <span class="tag tag-evolve">Vertical spacing in the stage</span>
+      <span class="tag tag-evolve">Panel header visual weight</span>
+    </div>
+  </div>
+
+  <div class="brief-block" style="margin-top:14px;">
+    <h2>What to reconsider</h2>
+    <p>The workbench layout — queue panel and ticket side-by-side — collapses to single column below 1500px, which on a typical MacBook means the ticket always stacks below. Consider whether the ticket could be an overlay panel or a fixed sidebar within the stage, so it's always visible without scrolling. The results grid at the bottom is easy to miss — could be more prominent or always-visible.</p>
+    <div class="tag-row">
+      <span class="tag tag-rethink">Ticket panel position (sticky? overlay?)</span>
+      <span class="tag tag-rethink">Results visibility on smaller screens</span>
+      <span class="tag tag-rethink">Empty state illustration potential</span>
+      <span class="tag tag-rethink">Progress / busy state (none exists currently)</span>
+    </div>
+  </div>
+
+  <div class="brief-block" style="margin-top:14px;">
+    <h2>Visual references to consider</h2>
+    <p>Think: darkroom, print shop, precision instruments. References like old Letraset catalogues, film canister labelling, technical printing press controls, photographic exposure charts. Not retro for nostalgia's sake — this is a working tool, so the aesthetic should feel like something that's been on a bench and used hard. Muted, tactile, purposeful.</p>
+    <p>Avoid: generic SaaS dark mode (pure blacks, blue accents, rounded everything). Avoid: skeuomorphic textures. The goal is warmth and craft through color and typography alone, not ornamentation.</p>
+  </div>
+</section>
+
+<hr class="divider">
+
+<!-- ═══════════════════════════════════════════════════════════
+     8. SCREENS TO DESIGN
+═══════════════════════════════════════════════════════════ -->
+<section>
+  <span class="section-label">08 — Screens for the seed design</span>
+
+  <div class="grid-3" style="gap:14px;">
+    <div class="card">
+      <div class="comp-label">Screen 1 — Priority</div>
+      <h2 style="font-size:16px; margin-bottom:8px;">Image bench · idle</h2>
+      <p style="font-size:13px;">The default landing state. No files loaded. Rail visible with icon system. Drop zone centered and inviting. Empty queue panel. Ticket visible with Image settings. This is the money shot — the first impression.</p>
+    </div>
+    <div class="card">
+      <div class="comp-label">Screen 2 — Priority</div>
+      <h2 style="font-size:16px; margin-bottom:8px;">Image bench · loaded</h2>
+      <p style="font-size:13px;">Files in the queue. Drop zone shrunk or hidden. Results panel populated with completed cards (some OK, some BAD). Ticket showing export settings. Represents the active working state.</p>
+    </div>
+    <div class="card">
+      <div class="comp-label">Screen 3</div>
+      <h2 style="font-size:16px; margin-bottom:8px;">Type cabinet</h2>
+      <p style="font-size:13px;">Font files loaded. Results show font preview cards with large type samples. Ticket shows inspect / convert settings. Demonstrates the result card variant with font preview panels.</p>
+    </div>
+    <div class="card">
+      <div class="comp-label">Screen 4</div>
+      <h2 style="font-size:16px; margin-bottom:8px;">Palette puller</h2>
+      <p style="font-size:13px;">One image loaded. Results show color swatch cards with HEX / RGB / CSS values. Demonstrates the swatch result card variant and the warm gold/cyan color reading against swatches.</p>
+    </div>
+    <div class="card">
+      <div class="comp-label">Screen 5</div>
+      <h2 style="font-size:16px; margin-bottom:8px;">Figma reader</h2>
+      <p style="font-size:13px;">JSON loaded. Results show token cards with cyan-bordered Figma token cards. Demonstrates the cyan accent used for Figma-specific content and the code/pre blocks.</p>
+    </div>
+    <div class="card">
+      <div class="comp-label">Component sheet</div>
+      <h2 style="font-size:16px; margin-bottom:8px;">Design system overview</h2>
+      <p style="font-size:13px;">A single artboard showing all components: buttons, file rows, result cards, drop zone, tip cards, form fields, rail nav, brand mark. Used as the Figma component source.</p>
+    </div>
+  </div>
+</section>
+
+<hr class="divider">
+
+<!-- ═══════════════════════════════════════════════════════════
+     9. SPACING SYSTEM
+═══════════════════════════════════════════════════════════ -->
+<section>
+  <span class="section-label">09 — Spacing extracted from code</span>
+
+  <div class="brief-block">
+    <div class="space-row" style="align-items:flex-end; gap:12px; margin-bottom:16px;">
+      <div>
+        <div style="font-size:11px; color:var(--muted); margin-bottom:4px; text-align:center;">6</div>
+        <div class="space-block" style="width:6px; height:6px;"></div>
+      </div>
+      <div>
+        <div style="font-size:11px; color:var(--muted); margin-bottom:4px; text-align:center;">8</div>
+        <div class="space-block" style="width:8px; height:8px;"></div>
+      </div>
+      <div>
+        <div style="font-size:11px; color:var(--muted); margin-bottom:4px; text-align:center;">10</div>
+        <div class="space-block" style="width:10px; height:10px;"></div>
+      </div>
+      <div>
+        <div style="font-size:11px; color:var(--muted); margin-bottom:4px; text-align:center;">12</div>
+        <div class="space-block" style="width:12px; height:12px;"></div>
+      </div>
+      <div>
+        <div style="font-size:11px; color:var(--muted); margin-bottom:4px; text-align:center;">14</div>
+        <div class="space-block" style="width:14px; height:14px;"></div>
+      </div>
+      <div>
+        <div style="font-size:11px; color:var(--muted); margin-bottom:4px; text-align:center;">16</div>
+        <div class="space-block" style="width:16px; height:16px;"></div>
+      </div>
+      <div>
+        <div style="font-size:11px; color:var(--muted); margin-bottom:4px; text-align:center;">18</div>
+        <div class="space-block" style="width:18px; height:18px;"></div>
+      </div>
+      <div>
+        <div style="font-size:11px; color:var(--muted); margin-bottom:4px; text-align:center;">20</div>
+        <div class="space-block" style="width:20px; height:20px;"></div>
+      </div>
+      <div>
+        <div style="font-size:11px; color:var(--muted); margin-bottom:4px; text-align:center;">22</div>
+        <div class="space-block" style="width:22px; height:22px;"></div>
+      </div>
+      <div>
+        <div style="font-size:11px; color:var(--muted); margin-bottom:4px; text-align:center;">38</div>
+        <div class="space-block" style="width:38px; height:38px;"></div>
+      </div>
+      <div>
+        <div style="font-size:11px; color:var(--muted); margin-bottom:4px; text-align:center;">42</div>
+        <div class="space-block" style="width:42px; height:42px;"></div>
+      </div>
+    </div>
+    <p style="font-size:13px;">The app uses a loose but consistent 2px-base spacing ladder. Key structural values: 8px gaps (tight), 10–12px (component padding), 14–16px (card padding, workbench gaps), 18–20px (section gaps), 38–42px (stage top padding, rail top padding). Minimum heights: 28px (mini buttons), 36px (inputs), 38px (buttons), 48px (tool nav items), 58px (file rows), 116px (drop zone).</p>
+  </div>
+</section>
+
+<hr class="divider">
+
+<!-- ═══════════════════════════════════════════════════════════
+     FOOTER
+═══════════════════════════════════════════════════════════ -->
+<section style="padding-bottom:40px;">
+  <div style="display:flex; align-items:center; justify-content:space-between; padding:20px 24px; border:1px solid var(--line); border-radius:var(--r); background:var(--panel);">
+    <div style="display:flex; align-items:center; gap:14px;">
+      <div style="display:grid; place-items:center; width:40px; height:40px; background:var(--red); border:2px solid var(--paper); color:var(--paper); font-size:12px; font-weight:950;">RK</div>
+      <div>
+        <div style="font-size:14px; font-weight:860;">ReproKit Design Brief</div>
+        <div style="font-size:12px; color:var(--muted); margin-top:2px;">Extracted from source · v1.5.0 → v2.0 seed</div>
+      </div>
+    </div>
+    <div style="display:flex; gap:10px;">
+      <div class="meta-chip">Entero Tools</div>
+      <div class="meta-chip"><strong>Token extraction:</strong> styles.css</div>
+      <div class="meta-chip"><strong>Import via</strong> html.to.design</div>
+    </div>
+  </div>
+</section>
+
+</body>
+</html>
