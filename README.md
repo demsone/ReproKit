@@ -56,3 +56,5 @@ The rail is grouped into three sections.
 
 - Batch renamer: clean names, sequence files, and apply a Figma export preset
 - Handoff pack: sort selected files into a production-ready folder and ZIP
+- Icon maker: one SVG or square PNG becomes web favicons (ICO, PNGs, manifest and a `<head>` snippet), an iOS 1024 px icon, Android mipmaps and a macOS `.icns` with its iconset; padding, corner radius and background fill
+- SVG cleaner: SVGO with safe defaults (viewBox always kept) and options for precision, multipass, keeping IDs, removing width/height, currentColor and pretty print; writes a `.min.svg` copy and can copy the markup

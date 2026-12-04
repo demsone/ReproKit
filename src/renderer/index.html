@@ -432,6 +432,60 @@
             </div>
           </section>
 
+          <!-- Icon maker -->
+          <section class="settings" data-settings="icons">
+            <div class="checks">
+              <label class="check"><input id="icon_web" type="checkbox" checked /><span class="box"></span>Web favicons + manifest</label>
+              <label class="check"><input id="icon_ios" type="checkbox" checked /><span class="box"></span>iOS (1024 px)</label>
+              <label class="check"><input id="icon_android" type="checkbox" checked /><span class="box"></span>Android</label>
+              <label class="check"><input id="icon_macos" type="checkbox" checked /><span class="box"></span>macOS (.icns + iconset)</label>
+            </div>
+            <div class="field">
+              <span class="label split">Padding <output id="iconPaddingOut">0%</output></span>
+              <input id="iconPadding" class="range" type="range" min="0" max="30" value="0" data-out="iconPaddingOut" data-unit="%" />
+            </div>
+            <div class="field">
+              <span class="label split">Corner radius <output id="iconRadiusOut">0%</output></span>
+              <input id="iconRadius" class="range" type="range" min="0" max="50" value="0" data-out="iconRadiusOut" data-unit="%" />
+            </div>
+            <div class="field-row">
+              <label class="field">
+                <span class="label">Background</span>
+                <span class="control colour"><input id="iconBg" type="color" value="#ffffff" /></span>
+              </label>
+              <div class="checks" style="align-self:end">
+                <label class="check"><input id="iconBgOn" type="checkbox" /><span class="box"></span>Fill</label>
+              </div>
+            </div>
+            <label class="field">
+              <span class="label">App name (for the manifest)</span>
+              <span class="control"><input id="iconAppName" type="text" placeholder="Uses the file name" /></span>
+            </label>
+            <div class="note">
+              <strong>Icon maker</strong>
+              <p>Start from an SVG or a square PNG of at least 1024 px. Each set lands in its own folder; the web folder includes a ready-to-paste &lt;head&gt; snippet. iOS gets an opaque square, because iOS rounds the corners itself.</p>
+            </div>
+          </section>
+
+          <!-- SVG cleaner -->
+          <section class="settings" data-settings="svgclean">
+            <div class="field">
+              <span class="label split">Decimal places <output id="svgPrecisionOut">2</output></span>
+              <input id="svgPrecision" class="range" type="range" min="0" max="5" value="2" data-out="svgPrecisionOut" />
+            </div>
+            <div class="checks">
+              <label class="check"><input id="svgMultipass" type="checkbox" checked /><span class="box"></span>Multipass (smaller, slower)</label>
+              <label class="check"><input id="svgKeepIds" type="checkbox" /><span class="box"></span>Keep IDs (for CSS or animation)</label>
+              <label class="check"><input id="svgNoSize" type="checkbox" /><span class="box"></span>Remove width and height</label>
+              <label class="check"><input id="svgCurrentColor" type="checkbox" /><span class="box"></span>Use currentColor (icon sets)</label>
+              <label class="check"><input id="svgPretty" type="checkbox" /><span class="box"></span>Pretty print</label>
+            </div>
+            <div class="note">
+              <strong>SVG cleaner</strong>
+              <p>Runs SVGO with safe defaults: comments, editor metadata and hidden layers go; the viewBox always stays. Two decimal places is plenty for icons; use 3 or more for detailed illustration.</p>
+            </div>
+          </section>
+
           <!-- Contact sheet -->
           <section class="settings" data-settings="contact">
             <div class="field">

@@ -12,6 +12,7 @@ const archiver = require("archiver");
 const washer = require("./washer");
 const { Worker } = require("node:worker_threads");
 const { EFFECTS } = require("./effects");
+const devtools = require("./devtools");
 
 const IMAGE_EXTENSIONS = new Set([".jpg", ".jpeg", ".png", ".gif", ".tif", ".tiff", ".bmp", ".avif", ".heic", ".heif", ".webp"]);
 const FONT_EXTENSIONS = new Set([".otf", ".ttf", ".woff", ".woff2"]);
@@ -197,6 +198,7 @@ function isSvg(filePath) {
 function isSupportedForKind(filePath, kind) {
   if (kind === "images") return isImage(filePath);
   if (kind === "art") return isImage(filePath) || isSvg(filePath);
+  if (kind === "svg") return isSvg(filePath);
   if (kind === "fonts") return isFont(filePath);
   if (kind === "json") return isJson(filePath);
   return true;
@@ -921,7 +923,9 @@ ipcMain.handle("select-files", async (_event, options = {}) => {
       ? [...FONT_EXTENSIONS]
       : options.kind === "images"
         ? [...IMAGE_EXTENSIONS]
-        : options.kind === "art"
+        : options.kind === "svg"
+          ? [...SVG_EXTENSIONS]
+          : options.kind === "art"
           ? [...IMAGE_EXTENSIONS, ...SVG_EXTENSIONS]
           : options.kind === "json"
             ? [...JSON_EXTENSIONS]
@@ -1139,6 +1143,40 @@ ipcMain.handle("apply-effect", async (_event, payload) => {
       results.push({ inputPath: filePath, ok: true, outputPath: result.outputPath, outputs, width: result.width, height: result.height, after, ms: Date.now() - started });
     } catch (error) {
       results.push({ inputPath: filePath, ok: false, error: error.message || "Effect failed" });
+    }
+  }
+  return { outputDir, results };
+});
+
+// Dev tools: Icon maker and SVG cleaner.
+ipcMain.handle("make-icons", async (_event, payload) => {
+  const outputDir = payload.outputDir || (await defaultOutputFolder());
+  await fs.mkdir(outputDir, { recursive: true });
+  const results = [];
+  for (const filePath of (payload.files || []).filter((file) => isImage(file) || isSvg(file))) {
+    const started = Date.now();
+    try {
+      const folder = await uniquePath(outputDir, `${path.parse(filePath).name}-icons`, "");
+      const result = await devtools.makeIcons(filePath, folder, payload.options || {});
+      results.push({ inputPath: filePath, ok: true, outputPath: folder, count: result.outputs.length, preview: `data:image/png;base64,${result.preview.toString("base64")}`, ms: Date.now() - started });
+    } catch (error) {
+      results.push({ inputPath: filePath, ok: false, error: error.message || "Could not make icons" });
+    }
+  }
+  return { outputDir, results };
+});
+
+ipcMain.handle("clean-svg", async (_event, payload) => {
+  const outputDir = payload.outputDir || (await defaultOutputFolder());
+  await fs.mkdir(outputDir, { recursive: true });
+  const results = [];
+  for (const filePath of (payload.files || []).filter(isSvg)) {
+    try {
+      const outputPath = await uniquePath(outputDir, `${path.parse(filePath).name}.min`, ".svg");
+      const result = await devtools.cleanSvg(filePath, outputPath, payload.options || {});
+      results.push({ inputPath: filePath, ok: true, outputPath, before: result.before, after: result.after, svg: result.svg });
+    } catch (error) {
+      results.push({ inputPath: filePath, ok: false, error: error.message || "Could not clean SVG" });
     }
   }
   return { outputDir, results };
