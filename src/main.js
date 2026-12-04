@@ -11,7 +11,7 @@ const PDFDocument = require("pdfkit");
 const archiver = require("archiver");
 const washer = require("./washer");
 const { Worker } = require("node:worker_threads");
-const { EFFECTS, PHOTO_EXT, photoFormat } = require("./effects");
+const { EFFECTS, PHOTO_EXT, photoFormat, loadCopySource } = require("./effects");
 const devtools = require("./devtools");
 const darkroom = require("./darkroom/editor");
 
@@ -1152,6 +1152,18 @@ ipcMain.handle("apply-effect", async (_event, payload) => {
     }
   }
   return { outputDir, results };
+});
+
+// Photocopy Hell live preview: the greyscale source at the copier's resolution.
+// The renderer runs the same engine on it, so the preview matches the export.
+ipcMain.handle("copy-source", async (_event, payload) => {
+  const filePath = payload?.file;
+  if (!filePath || !(isImage(filePath) || isSvg(filePath))) return null;
+  try {
+    return await loadCopySource(filePath, payload.resolution);
+  } catch (error) {
+    return { error: error.message || "Could not read image" };
+  }
 });
 
 // Darkroom Retouch editor (ported from Director): its own session, jobs and image services.
