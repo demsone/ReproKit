@@ -8,7 +8,6 @@ const ICON_PATHS = {
   type: '<path d="M3.75 5.75V3.75H16.25V5.75"/><path d="M10 3.75V16.25M7.25 16.25H12.75"/>',
   "contact-sheet": '<path d="M2.75 3.75H17.25V16.25H2.75V3.75Z"/><path d="M2.75 6.75H17.25M2.75 13.25H17.25M10 6.75V13.25"/><path d="M4.75 5.25H6.25M9.25 5.25H10.75M13.75 5.25H15.25M4.75 14.75H6.25M9.25 14.75H10.75M13.75 14.75H15.25"/>',
   metadata: '<path d="M2.75 2.75H10.25L17.25 9.75L9.75 17.25L2.75 10.25V2.75Z"/><path d="M6 6H8V8H6V6Z"/>',
-  "figma-reader": '<path d="M7.25 3.75H5.75V8.25L3.5 10L5.75 11.75V16.25H7.25"/><path d="M12.75 3.75H14.25V8.25L16.5 10L14.25 11.75V16.25H12.75"/><path d="M9.25 9.25H10.75V10.75H9.25V9.25Z"/>',
   handoff: '<path d="M2.25 3.75H17.75V7H2.25V3.75Z"/><path d="M3.25 7V16.25H16.75V7"/><path d="M8 10.25H12"/>',
   washer: '<path d="M2.75 3.75H17.25V16.25H2.75V3.75Z"/><path d="M2.75 10.25C3.95 10.25 3.95 9 5.15 9C6.35 9 6.35 10.25 7.55 10.25C8.75 10.25 8.75 9 10 9C11.25 9 11.2 10.25 12.4 10.25C13.6 10.25 13.6 9 14.8 9C16 9 16 10.25 17.25 10.25"/><path d="M2.75 13.5C3.95 13.5 3.95 12.25 5.15 12.25C6.35 12.25 6.35 13.5 7.55 13.5C8.75 13.5 8.75 12.25 10 12.25C11.25 12.25 11.2 13.5 12.4 13.5C13.6 13.5 13.6 12.25 14.8 12.25C16 12.25 16 13.5 17.25 13.5"/>',
   plus: '<path d="M10 4V16M4 10H16"/>',
@@ -26,9 +25,9 @@ function icon(name) {
 }
 
 const GROUPS = [
-  { label: "Image", tools: ["images", "contact", "palette", "metadata", "washer"] },
-  { label: "Type & tokens", tools: ["type", "figma"] },
-  { label: "Delivery", tools: ["rename", "handoff"] }
+  { label: "Darkroom", tools: ["images", "washer", "contact", "metadata"] },
+  { label: "Design", tools: ["type", "palette"] },
+  { label: "Dev", tools: ["rename", "handoff"] }
 ];
 
 const IMAGE_CHIPS = ["JPG", "PNG", "TIFF", "HEIC", "WEBP", "AVIF"];
@@ -40,7 +39,6 @@ const tools = [
   { id: "metadata", code: "EXF", icon: "metadata", name: "Metadata", title: "Inspect or write film-scan data", kicker: "EXIF and film notes", accept: "images", action: "Inspect images", noun: "image", drop: "Drop scans or exports", hint: "Read camera details, or write camera, lens, film, ISO and exposure into the files.", chips: ["JPG", "TIFF", "PNG", "HEIC"] },
   { id: "washer", code: "WSH", icon: "washer", name: "Washer", isNew: true, title: "Wash metadata out of images", kicker: "Inspect and strip hidden data", accept: "washer", action: "Wash files", noun: "file", perFile: true, drop: "Drop images to wash", hint: "Washer reads every hidden tag first. Nothing changes until you wash.", chips: ["JPG", "PNG", "HEIC", "TIFF", "WEBP"] },
   { id: "type", code: "TYP", icon: "type", name: "Type cabinet", title: "Preview, inspect and convert fonts", kicker: "Typography", accept: "fonts", action: "Inspect fonts", noun: "font", drop: "Drop font files", hint: "Inspect names, weights and formats, preview a line, and convert TTF/OTF to WOFF.", chips: ["OTF", "TTF", "WOFF", "WOFF2"] },
-  { id: "figma", code: "FIG", icon: "figma-reader", name: "Figma reader", title: "Extract Figma production tokens", kicker: "Variables and styles", accept: "json", action: "Extract Figma", noun: "export", drop: "Drop Figma JSON exports", hint: "Use JSON from the Universal Figma JSON Exporter. Variables, styles and icons come out in a tidy folder.", chips: ["JSON"] },
   { id: "rename", code: "REN", icon: "renamer", name: "Batch renamer", title: "Clean production filenames", kicker: "Asset naming", accept: "all", action: "Rename files", noun: "file", drop: "Drop files to rename", hint: "Any file type. Use the Figma preset for exported frames and slices.", chips: ["ANY FILE"] },
   { id: "handoff", code: "ZIP", icon: "handoff", name: "Handoff pack", title: "Package a delivery folder", kicker: "Production handoff", accept: "all", action: "Create pack", noun: "file", drop: "Drop the delivery files", hint: "Images, fonts, PDFs, docs and assets are sorted into folders and zipped with a README.", chips: ["ANY FILE"] }
 ];
@@ -482,7 +480,7 @@ function renderDropStrip(tool) {
     el.stripText.replaceChildren(`${plural(state.files.length, "frame")} from`, h("span", { class: "mono" }, dirs.length === 1 ? tildify(dirs[0]) : `${dirs.length} folders`));
     el.addMoreButton.textContent = "Add frames…";
   } else {
-    const noun = tool.accept === "images" || tool.accept === "washer" ? "images" : tool.accept === "fonts" ? "fonts" : tool.accept === "json" ? "JSON exports" : "files";
+    const noun = tool.accept === "images" || tool.accept === "washer" ? "images" : tool.accept === "fonts" ? "fonts" : "files";
     el.stripText.textContent = `Drop more ${noun} here, or`;
     el.addMoreButton.textContent = "Choose files…";
   }
@@ -791,15 +789,6 @@ function metadataFields() {
     film: film === "Custom..." ? "" : film,
     iso: $("#metaIso").value,
     notes: $("#metaNotes").value.trim()
-  };
-}
-
-function figmaOptions() {
-  return {
-    css: $("#figmaExportCss").checked,
-    text: $("#figmaExportText").checked,
-    json: $("#figmaExportJson").checked,
-    icons: $("#figmaExportIcons").checked
   };
 }
 
@@ -1442,46 +1431,7 @@ async function runHandoff() {
   return { ok: state.files.length, failed: 0 };
 }
 
-function figmaColorCard(color) {
-  const card = h("article", { class: "result-card swatch-card" });
-  card.append(h("div", { class: "swatch", style: `background:${color.hex}` }), h("div", { class: "card-head" }, h("strong", {}, color.cssName)), h("span", { class: "line data" }, `${color.hex} · ${color.mode}`), h("span", { class: "line data" }, `${color.collection} / ${color.name}`));
-  return card;
-}
-
-async function runFigma() {
-  const response = await window.reprokit.extractFigma({ files: state.files, outputDir: state.outputDir, options: figmaOptions() });
-  state.outputDir = response.outputDir;
-  const cards = [];
-  response.results.forEach((item) => {
-    if (!item.ok) {
-      cards.push(resultCard({ title: basename(item.inputPath), tone: "bad", lines: [{ text: item.error, cls: "error" }] }));
-      return;
-    }
-    cards.push(
-      resultCard({
-        title: item.summary.fileName,
-        tone: "ok",
-        lines: [
-          { text: `${plural(item.summary.colors, "colour")} · ${item.summary.typography} type · ${item.summary.numbers} numbers`, cls: "strong" },
-          { text: `${plural(item.summary.pageCount, "page")} · ${item.summary.nodeCount} nodes · ${plural(item.summary.icons, "icon")} · ${plural(item.outputs.length, "file")} written`, cls: "data" }
-        ],
-        revealPath: item.outputPath
-      })
-    );
-    item.preview.colors.forEach((color) => cards.push(figmaColorCard(color)));
-    item.preview.typography.forEach((style) =>
-      cards.push(resultCard({ title: style.name, stampText: "Type", lines: [{ text: [style.family, style.style].filter(Boolean).join(" ") || "Unknown type", cls: "strong" }, { text: `${style.size || "-"}px · line ${style.lineHeight} · tracking ${style.letterSpacing}`, cls: "data" }] }))
-    );
-    if (item.preview.css.trim()) cards.push(resultCard({ title: "CSS preview", stampText: "CSS", code: item.preview.css }));
-  });
-  state.resultCards = cards;
-  setFileStatusesFrom(response.results.map((item) => ({ inputPath: item.inputPath, ok: item.ok, error: item.error })));
-  const ok = response.results.filter((item) => item.ok).length;
-  setStatusText(`${plural(ok, "Figma export")} extracted`);
-  return { ok, failed: response.results.length - ok };
-}
-
-const RUNNERS = { images: runImages, rename: runRename, palette: runPalette, type: runType, contact: runContact, metadata: runMetadata, figma: runFigma, handoff: runHandoff, washer: runWasher };
+const RUNNERS = { images: runImages, rename: runRename, palette: runPalette, type: runType, contact: runContact, metadata: runMetadata, handoff: runHandoff, washer: runWasher };
 
 let tickTimer = null;
 

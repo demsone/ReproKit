@@ -16,7 +16,6 @@ contextBridge.exposeInMainWorld("reprokit", {
   createContactSheet: (payload) => ipcRenderer.invoke("create-contact-sheet", payload),
   contactFramePreview: (payload) => ipcRenderer.invoke("contact-frame-preview", payload),
   createHandoffPack: (payload) => ipcRenderer.invoke("create-handoff-pack", payload),
-  extractFigma: (payload) => ipcRenderer.invoke("extract-figma", payload),
   writeMetadata: (payload) => ipcRenderer.invoke("write-metadata", payload),
   exiftoolStatus: (payload) => ipcRenderer.invoke("exiftool-status", payload),
   locateExiftool: () => ipcRenderer.invoke("locate-exiftool"),
