@@ -43,22 +43,22 @@ const GROUPS = [
 const IMAGE_CHIPS = ["JPG", "PNG", "TIFF", "HEIC", "WEBP", "AVIF"];
 
 const tools = [
-  { id: "editor", code: "RTC", icon: "retouch", name: "Retouch", isNew: true, title: "Fix a photograph", kicker: "Import, fix, compare, save", accept: "photos", action: "Fix", noun: "photo", drop: "Drop a photo to retouch", hint: "Refocus, sharpen, denoise, bust dust, recover tones, straighten, restore, upscale or make it print ready. Every fix is a new version you can compare; the original is never touched.", chips: ["JPG", "TIFF", "PNG", "HEIC", "RAW"] },
-  { id: "grain", code: "GRN", icon: "grain", name: "Grain & film", isNew: true, effect: true, title: "Give photos a film look", kicker: "Film stocks and grain", accept: "images", action: "Add grain", noun: "photo", perFile: true, drop: "Drop photos", hint: "A film stock's colour and contrast with real-looking grain, halation and vignette, at full resolution.", chips: ["JPG", "TIFF", "PNG"] },
-  { id: "dust", code: "DST", icon: "dust", name: "Dust buster", isNew: true, effect: true, title: "Clean dust off scans", kicker: "Specks, hairs and scratches", accept: "images", action: "Bust dust", noun: "scan", perFile: true, drop: "Drop film or print scans", hint: "Finds dust specks, hairs and small scratches and fills each from its surroundings, grain and all. Nothing is redrawn.", chips: ["TIFF", "JPG", "PNG"] },
+  { id: "editor", code: "RTC", icon: "retouch", name: "Retouch", title: "Fix a photograph", kicker: "Import, fix, compare, save", accept: "photos", action: "Fix", noun: "photo", drop: "Drop a photo to retouch", hint: "Refocus, sharpen, denoise, bust dust, recover tones, straighten, restore, upscale or make it print ready. Every fix is a new version you can compare; the original is never touched.", chips: ["JPG", "TIFF", "PNG", "HEIC", "RAW"] },
+  { id: "grain", code: "GRN", icon: "grain", name: "Grain & film", effect: true, title: "Give photos a film look", kicker: "Film stocks and grain", accept: "images", action: "Add grain", noun: "photo", perFile: true, drop: "Drop photos", hint: "A film stock's colour and contrast with real-looking grain, halation and vignette, at full resolution.", chips: ["JPG", "TIFF", "PNG"] },
+  { id: "dust", code: "DST", icon: "dust", name: "Dust buster", effect: true, title: "Clean dust off scans", kicker: "Specks, hairs and scratches", accept: "images", action: "Bust dust", noun: "scan", perFile: true, drop: "Drop film or print scans", hint: "Finds dust specks, hairs and small scratches and fills each from its surroundings, grain and all. Nothing is redrawn.", chips: ["TIFF", "JPG", "PNG"] },
   { id: "images", code: "IMG", icon: "image-bench", name: "Image bench", title: "Make web-ready exports", kicker: "Convert, compress, resize", accept: "images", action: "Process images", noun: "image", perFile: true, drop: "Drop images on the bench", hint: "Convert, compress and resize in one pass. Originals are never touched.", chips: IMAGE_CHIPS },
   { id: "contact", code: "SHT", icon: "contact-sheet", name: "Contact sheet", title: "Make a review sheet", kicker: "Photo selects", accept: "images", action: "Create sheet", noun: "frame", drop: "Drop a roll of frames", hint: "Drop a folder of scans or pick frames. They are laid out in film-strip frames with EXIF captions.", chips: ["JPG", "PNG", "TIFF", "WEBP"] },
   { id: "palette", code: "COL", icon: "palette", name: "Palette puller", title: "Extract colours from an image", kicker: "Colour sampling", accept: "images", action: "Pull palette", noun: "image", drop: "Drop one image to sample", hint: "One image at a time gives the cleanest swatches — copy-ready HEX, RGB and CSS variables.", chips: IMAGE_CHIPS },
   { id: "metadata", code: "EXF", icon: "metadata", name: "Metadata", title: "Inspect or write film-scan data", kicker: "EXIF and film notes", accept: "images", action: "Inspect images", noun: "image", drop: "Drop scans or exports", hint: "Read camera details, or write camera, lens, film, ISO and exposure into the files.", chips: ["JPG", "TIFF", "PNG", "HEIC"] },
-  { id: "washer", code: "WSH", icon: "washer", name: "Washer", isNew: true, title: "Wash metadata out of images", kicker: "Inspect and strip hidden data", accept: "washer", action: "Wash files", noun: "file", perFile: true, drop: "Drop images to wash", hint: "Washer reads every hidden tag first. Nothing changes until you wash.", chips: ["JPG", "PNG", "HEIC", "TIFF", "WEBP"] },
-  { id: "photocopy", code: "XRX", icon: "photocopy", name: "Photocopy Hell", isNew: true, effect: true, title: "Run it through a tired copier", kicker: "Xerox and toner", accept: "art", action: "Export copies", noun: "image", perFile: true, drop: "Drop images to photocopy", hint: "Tune the copy live on the bench, then export. Crushed blacks, toner grit, drum streaks. More generations, more damage.", chips: ["JPG", "PNG", "TIFF", "SVG"] },
-  { id: "halftone", code: "HTN", icon: "halftone", name: "Halftone", isNew: true, effect: true, title: "Turn tones into dots", kicker: "Halftone screens", accept: "art", action: "Make halftone", noun: "image", perFile: true, drop: "Drop images to screen", hint: "One ink or CMYK, with dot, square or line screens. SVG output keeps every dot vector.", chips: ["JPG", "PNG", "TIFF", "SVG"] },
-  { id: "paper", code: "INK", icon: "paper-print", name: "Paper this", isNew: true, effect: true, title: "Print it in spot colour", kicker: "Riso, letterpress, screenprint", accept: "art", action: "Print it", noun: "image", perFile: true, drop: "Drop artwork or vectors", hint: "Splits the art into up to three inks, then prints them off-register with ink bleed and paper texture.", chips: ["SVG", "PNG", "JPG", "TIFF"] },
-  { id: "dither", code: "DTH", icon: "dither", name: "Dither", isNew: true, effect: true, title: "Dither to a tiny palette", kicker: "1-bit and retro palettes", accept: "art", action: "Dither", noun: "image", perFile: true, drop: "Drop images to dither", hint: "Atkinson, Floyd–Steinberg or ordered dithering into 1-bit or a small palette, with chunky pixels if you want them.", chips: ["JPG", "PNG", "TIFF", "SVG"] },
-  { id: "duotone", code: "DUO", icon: "duotone", name: "Duotone", isNew: true, effect: true, title: "Map an image to two inks", kicker: "Two-colour tone", accept: "art", action: "Make duotone", noun: "image", perFile: true, drop: "Drop images", hint: "Shadows take the dark ink and highlights the light one. Pick a pairing or set your own.", chips: ["JPG", "PNG", "TIFF", "SVG"] },
+  { id: "washer", code: "WSH", icon: "washer", name: "Washer", title: "Wash metadata out of images", kicker: "Inspect and strip hidden data", accept: "washer", action: "Wash files", noun: "file", perFile: true, drop: "Drop images to wash", hint: "Washer reads every hidden tag first. Nothing changes until you wash.", chips: ["JPG", "PNG", "HEIC", "TIFF", "WEBP"] },
+  { id: "photocopy", code: "XRX", icon: "photocopy", name: "Photocopy Hell", effect: true, title: "Run it through a tired copier", kicker: "Xerox and toner", accept: "art", action: "Export copies", noun: "image", perFile: true, drop: "Drop images to photocopy", hint: "Tune the copy live on the bench, then export. Crushed blacks, toner grit, drum streaks. More generations, more damage.", chips: ["JPG", "PNG", "TIFF", "SVG"] },
+  { id: "halftone", code: "HTN", icon: "halftone", name: "Halftone", effect: true, title: "Turn tones into dots", kicker: "Halftone screens", accept: "art", action: "Make halftone", noun: "image", perFile: true, drop: "Drop images to screen", hint: "One ink or CMYK, with dot, square or line screens. SVG output keeps every dot vector.", chips: ["JPG", "PNG", "TIFF", "SVG"] },
+  { id: "paper", code: "INK", icon: "paper-print", name: "Paper this", effect: true, title: "Print it in spot colour", kicker: "Riso, letterpress, screenprint", accept: "art", action: "Print it", noun: "image", perFile: true, drop: "Drop artwork or vectors", hint: "Splits the art into up to three inks, then prints them off-register with ink bleed and paper texture.", chips: ["SVG", "PNG", "JPG", "TIFF"] },
+  { id: "dither", code: "DTH", icon: "dither", name: "Dither", effect: true, title: "Dither to a tiny palette", kicker: "1-bit and retro palettes", accept: "art", action: "Dither", noun: "image", perFile: true, drop: "Drop images to dither", hint: "Atkinson, Floyd–Steinberg or ordered dithering into 1-bit or a small palette, with chunky pixels if you want them.", chips: ["JPG", "PNG", "TIFF", "SVG"] },
+  { id: "duotone", code: "DUO", icon: "duotone", name: "Duotone", effect: true, title: "Map an image to two inks", kicker: "Two-colour tone", accept: "art", action: "Make duotone", noun: "image", perFile: true, drop: "Drop images", hint: "Shadows take the dark ink and highlights the light one. Pick a pairing or set your own.", chips: ["JPG", "PNG", "TIFF", "SVG"] },
   { id: "type", code: "TYP", icon: "type", name: "Type cabinet", title: "Preview, inspect and convert fonts", kicker: "Typography", accept: "fonts", action: "Inspect fonts", noun: "font", drop: "Drop font files", hint: "Inspect names, weights and formats, preview a line, and convert TTF/OTF to WOFF.", chips: ["OTF", "TTF", "WOFF", "WOFF2"] },
-  { id: "icons", code: "ICO", icon: "icon-maker", name: "Icon maker", isNew: true, title: "Make every app icon from one image", kicker: "Favicons and app icons", accept: "art", action: "Make icons", noun: "icon set", perFile: true, drop: "Drop a logo or icon (SVG or 1024 px PNG)", hint: "Favicons with a manifest, iOS, Android and macOS (.icns) icons from one square artwork.", chips: ["SVG", "PNG", "JPG"] },
-  { id: "svgclean", code: "SVG", icon: "svg-cleaner", name: "SVG cleaner", isNew: true, title: "Clean and shrink SVGs", kicker: "Optimise vectors", accept: "svg", action: "Clean SVGs", noun: "SVG", perFile: true, drop: "Drop SVG files", hint: "Strips editor junk, rounds numbers and merges paths. Writes a .min.svg copy; originals stay put.", chips: ["SVG"] },
+  { id: "icons", code: "ICO", icon: "icon-maker", name: "Icon maker", title: "Make every app icon from one image", kicker: "Favicons and app icons", accept: "art", action: "Make icons", noun: "icon set", perFile: true, drop: "Drop a logo or icon (SVG or 1024 px PNG)", hint: "Favicons with a manifest, iOS, Android and macOS (.icns) icons from one square artwork.", chips: ["SVG", "PNG", "JPG"] },
+  { id: "svgclean", code: "SVG", icon: "svg-cleaner", name: "SVG cleaner", title: "Clean and shrink SVGs", kicker: "Optimise vectors", accept: "svg", action: "Clean SVGs", noun: "SVG", perFile: true, drop: "Drop SVG files", hint: "Strips editor junk, rounds numbers and merges paths. Writes a .min.svg copy; originals stay put.", chips: ["SVG"] },
   { id: "rename", code: "REN", icon: "renamer", name: "Batch renamer", title: "Clean production filenames", kicker: "Asset naming", accept: "all", action: "Rename files", noun: "file", drop: "Drop files to rename", hint: "Any file type. Use the Figma preset for exported frames and slices.", chips: ["ANY FILE"] },
   { id: "handoff", code: "ZIP", icon: "handoff", name: "Handoff pack", title: "Package a delivery folder", kicker: "Production handoff", accept: "all", action: "Create pack", noun: "file", drop: "Drop the delivery files", hint: "Images, fonts, PDFs, docs and assets are sorted into folders and zipped with a README.", chips: ["ANY FILE"] }
 ];
@@ -450,7 +450,7 @@ function renderRail() {
             { class: `tool-button${id === state.activeTool ? " active" : ""}`, type: "button", "aria-current": id === state.activeTool ? "page" : null, onclick: () => switchTool(id) },
             h("span", { "data-icon": tool.icon, html: icon(tool.icon) }),
             h("span", { class: "tool-name" }, tool.name),
-            tool.isNew ? stamp("New", "brand") : h("span", { class: "tool-code" }, tool.code)
+            h("span", { class: "tool-code" }, tool.code)
           );
         })
       )
@@ -1936,6 +1936,21 @@ const holdCopy = (on) => {
 };
 $("#copyHold").addEventListener("pointerdown", () => holdCopy(true));
 ["pointerup", "pointerleave", "pointercancel"].forEach((type) => $("#copyHold").addEventListener(type, () => state.copy.holding && holdCopy(false)));
+
+/* ---------- Appearance ---------- */
+function applyTheme(theme) {
+  const next = theme === "light" ? "light" : "dark";
+  document.documentElement.dataset.theme = next;
+  const toggle = $("#themeToggle");
+  if (toggle) toggle.textContent = next === "light" ? "Dark mode" : "Light mode";
+}
+
+applyTheme(document.documentElement.dataset.theme);
+window.reprokit.onThemeChange(applyTheme);
+$("#themeToggle").addEventListener("click", async () => {
+  const current = document.documentElement.dataset.theme === "light" ? "light" : "dark";
+  applyTheme(await window.reprokit.setTheme(current === "light" ? "dark" : "light"));
+});
 
 window.reprokit.onMenuCommand((command) => {
   if (command === "add-files") chooseFiles();

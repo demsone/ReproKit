@@ -1,4 +1,4 @@
-const { app, BrowserWindow, Menu, clipboard, dialog, ipcMain, shell, screen } = require("electron");
+const { app, BrowserWindow, Menu, clipboard, dialog, ipcMain, nativeTheme, shell, screen } = require("electron");
 const fs = require("node:fs/promises");
 const fsSync = require("node:fs");
 const path = require("node:path");
@@ -73,6 +73,47 @@ const IMAGE_PRESETS = {
 
 let mainWindow;
 
+/* ---------- Appearance (dark default, light from the "Alt · Native macOS" design) ---------- */
+const THEMES = { dark: "#141413", light: "#f2f1ee" };
+let theme = "dark";
+
+function prefsPath() {
+  return path.join(app.getPath("userData"), "prefs.json");
+}
+
+function loadTheme() {
+  try {
+    const saved = JSON.parse(fsSync.readFileSync(prefsPath(), "utf8")).theme;
+    if (THEMES[saved]) theme = saved;
+  } catch {
+    theme = "dark";
+  }
+  nativeTheme.themeSource = theme;
+}
+
+function setTheme(next) {
+  if (!THEMES[next] || next === theme) return theme;
+  theme = next;
+  nativeTheme.themeSource = theme;
+  let prefs = {};
+  try {
+    prefs = JSON.parse(fsSync.readFileSync(prefsPath(), "utf8")) || {};
+  } catch {}
+  try {
+    fsSync.writeFileSync(prefsPath(), JSON.stringify({ ...prefs, theme }, null, 2));
+  } catch (error) {
+    console.error("Could not save appearance", error);
+  }
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    mainWindow.setBackgroundColor(THEMES[theme]);
+    mainWindow.webContents.send("theme-changed", theme);
+  }
+  createMenu();
+  return theme;
+}
+
+ipcMain.handle("set-theme", (_event, next) => setTheme(next));
+
 function createWindow() {
   const { width: displayWidth, height: displayHeight } = screen.getPrimaryDisplay().workAreaSize;
   const windowWidth = Math.floor(displayWidth * 0.8);
@@ -84,10 +125,11 @@ function createWindow() {
     minHeight: Math.min(680, displayHeight),
     center: true,
     title: "ReproKit",
-    backgroundColor: "#141414",
+    backgroundColor: THEMES[theme],
     titleBarStyle: process.platform === "darwin" ? "hiddenInset" : "default",
     webPreferences: {
       preload: path.join(__dirname, "preload.js"),
+      additionalArguments: [`--reprokit-theme=${theme}`],
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: false
@@ -152,6 +194,14 @@ function createMenu() {
         { role: "forceReload" },
         { role: "toggleDevTools" },
         { type: "separator" },
+        {
+          label: "Appearance",
+          submenu: [
+            { label: "Dark", type: "radio", checked: theme === "dark", click: () => setTheme("dark") },
+            { label: "Light", type: "radio", checked: theme === "light", click: () => setTheme("light") }
+          ]
+        },
+        { type: "separator" },
         { role: "resetZoom" },
         { role: "zoomIn" },
         { role: "zoomOut" },
@@ -171,6 +221,7 @@ function createMenu() {
 app.whenReady().then(() => {
   app.setName("ReproKit");
   washer.init(app.getPath("userData"));
+  loadTheme();
   createMenu();
   createWindow();
   app.on("activate", () => {
