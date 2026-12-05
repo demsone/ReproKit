@@ -60,9 +60,19 @@ const DR_VERSION_LABEL = {
 };
 const drVersionLabel = (v) => (v.tool === "upscale" ? `Upscaled ${v.scale || 2}×` : v.tool === "print" ? `Print ready · ${String(v.model).split(" at ")[0]}` : v.tool === "grain" ? `Film · ${v.model}` : DR_VERSION_LABEL[v.tool] || v.tool);
 
+// Remembered choices: kept in memory first (so a choice always sticks), and in localStorage between launches.
+const drMemory = new Map();
 function drRemember(key, value) {
+  if (value === undefined) {
+    if (drMemory.has(key)) return drMemory.get(key);
+    try {
+      return localStorage.getItem(`retouch.${key}`) || "";
+    } catch {
+      return "";
+    }
+  }
+  drMemory.set(key, value);
   try {
-    if (value === undefined) return localStorage.getItem(`retouch.${key}`) || "";
     localStorage.setItem(`retouch.${key}`, value);
   } catch {
     /* storage unavailable */
@@ -666,6 +676,8 @@ function drChooseTool(key) {
 
 /* ---------- Ticket ---------- */
 
+// Note: a <select> fires "input" before "change", and app.js re-renders the ticket on every "input".
+// The selects filled here therefore save the choice on "input", before that re-render runs.
 function drFillSelect(select, options, value) {
   const key = JSON.stringify(options);
   if (select.dataset.key !== key) {
@@ -1025,11 +1037,11 @@ function drBindTicket() {
     dr.mode = "compare";
     render();
   });
-  $("#edService").addEventListener("change", (e) => {
+  $("#edService").addEventListener("input", (e) => {
     drRemember("service", e.target.value);
     renderTicket();
   });
-  $("#edModel").addEventListener("change", (e) => {
+  $("#edModel").addEventListener("input", (e) => {
     const { svc } = drChosen();
     if (svc) drRemember(`model.${svc.id}`, e.target.value);
     drRemember("model", e.target.value);
@@ -1054,7 +1066,7 @@ function drBindTicket() {
     if (photo) dr.refs.delete(photo.id);
     renderTicket();
   });
-  $("#edPrintSize").addEventListener("change", (e) => drRemember("printSize", e.target.value));
+  $("#edPrintSize").addEventListener("input", (e) => drRemember("printSize", e.target.value));
   $("#edBrush").addEventListener("input", (e) => {
     dr.brush = Number(e.target.value);
   });
@@ -1134,7 +1146,7 @@ function drBindTicket() {
   });
   $("#edVeniceRemove").addEventListener("click", () => drSettingsCall("settings-update", { venice: { removeKey: true } }));
   $("#edSafeMode").addEventListener("change", (e) => drSettingsCall("settings-update", { venice: { safeMode: e.target.checked } }));
-  $("#edCodexModel").addEventListener("change", (e) => drSettingsCall("settings-update", { codex: { model: e.target.value } }));
+  $("#edCodexModel").addEventListener("input", (e) => drSettingsCall("settings-update", { codex: { model: e.target.value } }));
   $("#edImportDirector").addEventListener("click", () => drSettingsCall("settings-import", { from: "director" }));
   $("#edImportMise").addEventListener("click", () => drSettingsCall("settings-import", { from: "mise" }));
   $("#edRecheck").addEventListener("click", async () => {
