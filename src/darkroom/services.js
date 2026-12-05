@@ -102,6 +102,14 @@ function veniceClient({ apiKey, fetchImpl = globalThis.fetch, base = VENICE_BASE
     async removeBackground({ image, signal }) {
       const out = await call("POST", "/image/background-remove", { image: b64(image) }, { binary: true, signal });
       return { images: [{ bytes: out.bytes, mime: out.mime || "image/png" }] };
+    },
+    // A text reply (as in MISE): used to enhance a prompt.
+    async chat({ model, system, user, signal }) {
+      const { json } = await call("POST", "/chat/completions", {
+        model, messages: [{ role: "system", content: system }, { role: "user", content: user }],
+        venice_parameters: { include_venice_system_prompt: false }
+      }, { signal });
+      return String(json.choices?.[0]?.message?.content || "").trim();
     }
   };
 }
@@ -266,6 +274,27 @@ function codexClient({ codexPath, codexHome = path.join(os.homedir(), ".codex") 
         const last = files[files.length - 1];
         const ext = path.extname(last).toLowerCase();
         return { images: [{ bytes: await fsp.readFile(path.join(dir, last)), mime: ext === ".png" ? "image/png" : ext === ".webp" ? "image/webp" : "image/jpeg" }] };
+      } finally {
+        await fsp.rm(cwd, { recursive: true, force: true }).catch(() => {});
+      }
+    },
+
+    // A text reply (as in Director): Codex writes its last message to a file.
+    async chat({ model, effort, system, user, signal }) {
+      const cwd = await fsp.mkdtemp(path.join(os.tmpdir(), "reprokit-codex-"));
+      try {
+        const outFile = path.join(cwd, "reply.txt");
+        const args = [...base(model, effort), "-o", outFile, `${system}\n\nDo not run shell commands or use tools. Reply with the prompt text only.\n\n${user}`];
+        const { out, err, code } = await runCodex(codexPath, args, { signal, cwd });
+        let reply = "";
+        try {
+          reply = (await fsp.readFile(outFile, "utf8")).trim();
+        } catch {
+          /* none */
+        }
+        if (!reply) reply = codexEvents(out).filter((e) => e.type === "item.completed" && e.item?.type === "agent_message").map((e) => e.item.text).pop() || "";
+        if (!reply) throw codexFailure(codexEvents(out), err, code);
+        return reply.trim();
       } finally {
         await fsp.rm(cwd, { recursive: true, force: true }).catch(() => {});
       }
@@ -505,6 +534,43 @@ class Services {
 
   codex() {
     return codexClient({ codexPath: this.codexPath });
+  }
+
+  // Text services that can enhance a prompt: Venice (its text models) and ChatGPT (both models).
+  async writers() {
+    const out = [];
+    if (this.config.venice.apiKey) {
+      try {
+        const text = (await this.veniceModels("text")).filter((m) => !m.model_spec?.offline);
+        const def = text.find((m) => m.model_spec?.traits?.includes("default"));
+        const sorted = [...(def ? [def] : []), ...text.filter((m) => m !== def)];
+        out.push({ id: "venice", name: "Venice", models: sorted.map((m) => ({ id: m.id, name: m.model_spec?.name || m.id })), error: null });
+      } catch (err) {
+        out.push({ id: "venice", name: "Venice", models: [], error: err.message });
+      }
+    } else {
+      out.push({ id: "venice", name: "Venice", models: [], error: "Add a Venice API key under Image services." });
+    }
+    out.push({ id: "codex", name: "ChatGPT", models: CODEX_MODELS.map((m) => ({ id: m.id, name: m.name })), defaultModel: this.config.codex.model, error: this.codexPath ? null : "Codex was not found on this Mac." });
+    return out;
+  }
+
+  // Rewrites a prompt with Venice or ChatGPT. Only text is sent: never the photo.
+  async enhance({ service, model, system, user, signal }) {
+    if (service === "codex") {
+      const m = CODEX_MODELS.some((x) => x.id === model) ? model : this.config.codex.model;
+      return { text: await this.codex().chat({ model: m, effort: "medium", system, user, signal }), model: m };
+    }
+    if (service === "venice") {
+      let m = model;
+      if (!m) {
+        const list = await this.veniceModels("text").catch(() => []);
+        m = (list.find((x) => x.model_spec?.traits?.includes("default")) || list[0])?.id;
+      }
+      if (!m) throw new ServiceError("NO_MODEL", "Venice listed no text models.", 502);
+      return { text: await this.venice().chat({ model: m, system, user, signal }), model: m };
+    }
+    throw new ServiceError("NO_SERVICE", "Choose Venice or ChatGPT to enhance the prompt.", 400);
   }
 
   // Looks for Codex again, then checks the sign-in and gets one short reply from the chosen model.

@@ -1516,3 +1516,8 @@ select.segmented { display: none; }
 .ed-custom-form { display: flex; flex-direction: column; gap: 6px; }
 .ed-ok { color: var(--good, inherit); }
 .ed-services > .field { margin-top: 12px; }
+
+/* Retouch: Enhance prompt */
+.ed-enhance { display: flex; flex-direction: column; gap: 6px; margin-top: -4px; }
+.ed-enhance-row { display: flex; gap: 6px; align-items: center; min-width: 0; }
+.ed-enhance-row .control { flex: 1 1 0; min-width: 0; }

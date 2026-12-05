@@ -290,6 +290,17 @@
               <span class="label" id="edNoteLabel">Note</span>
               <textarea id="edNote" class="textarea" rows="3"></textarea>
             </label>
+            <div class="ed-enhance" id="edEnhanceField" hidden>
+              <div class="ed-enhance-row">
+                <span class="control select"><select id="edWriter" aria-label="Enhance with"></select></span>
+                <span class="control select"><select id="edWriterModel" aria-label="Enhance model"></select></span>
+              </div>
+              <div class="ed-actions">
+                <button class="btn quiet small" id="edEnhance" type="button">Enhance prompt</button>
+                <button class="link" id="edEnhanceUndo" type="button" hidden>Undo enhance</button>
+              </div>
+              <p class="ed-help" id="edEnhanceHelp"></p>
+            </div>
             <div class="field" id="edRefsField" hidden>
               <span class="label split">Images <span id="edRefsCount"></span></span>
               <ol class="ed-refs" id="edRefs"></ol>

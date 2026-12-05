@@ -95,6 +95,21 @@ function logFailure(what, err) {
   }
 }
 
+// Enhance prompt: what the writer is asked to do, by fix.
+const ENHANCE_SYSTEM = `You improve prompts for AI photo editing. The user writes what they want changed in a photograph; you rewrite it as one clear, specific instruction an image-edit model will follow well.
+Rules:
+- Keep the user's intent exactly. Do not add new changes, subjects, styles or objects they did not ask for.
+- Fix spelling and grammar, resolve vague words into concrete visual terms (what, where in the frame, how much), and keep it short: one to four sentences.
+- Say what must stay unchanged when it matters (faces, framing, colours, grain).
+- Write in English, in plain sentences. No lists, no headings, no quotes around it, no explanation.
+- Reply with the prompt only.`;
+const ENHANCE_CONTEXT = {
+  edit: (n) => (n > 1 ? `The edit model receives ${n} images: image 1 is the photograph being edited; images 2 to ${n} are references the prompt can refer to as "image 2", "image 3" and so on.` : "The edit model receives one image: the photograph being edited."),
+  fix: () => "This is a single fix to a finished photograph; everything else must stay as it is.",
+  mask: () => "The user painted over an area; only that area changes. Describe what to do in the painted area only.",
+  preset: (label) => `This is an extra note added to a "${label}" fix; keep it to what the note adds.`
+};
+
 // ------------------------------------------------------------ the session
 
 let sessionDir = "";
@@ -463,6 +478,22 @@ function register(ipcMain, { app, dialog, shell, BrowserWindow, effect }) {
     printSizes: Object.entries(PRINT_SIZES).map(([id, s]) => ({ id, label: s.label, pixels: Math.round(s.inches * PPI) }))
   }));
   handle("darkroom-services", async () => services.list({ allTools: Object.keys(TOOLS).filter((t) => !LOCAL.includes(t)), promptTools: PROMPT_TOOLS, codexTools: CODEX_TOOLS }));
+  handle("darkroom-writers", async () => services.writers());
+  handle("darkroom-enhance-prompt", async ({ text: raw, tool, references = 0, service, model }) => {
+    const prompt = text(raw, 2000);
+    if (!prompt) throw new ServiceError("NO_PROMPT", "Write a prompt first, then enhance it.", 400);
+    const n = 1 + Math.max(0, Math.min(MAX_EDIT_IMAGES - 1, Number(references) || 0));
+    const context = tool === "edit" ? ENHANCE_CONTEXT.edit(n) : tool === "mask" ? ENHANCE_CONTEXT.mask() : tool === "fix" ? ENHANCE_CONTEXT.fix() : ENHANCE_CONTEXT.preset(TOOLS[tool]?.label || "photo");
+    try {
+      const out = await services.enhance({ service: String(service || ""), model: String(model || ""), system: ENHANCE_SYSTEM, user: `${context}\n\nThe user's prompt:\n${prompt}` });
+      const cleaned = out.text.replace(/^["'“”]+|["'“”]+$/g, "").replace(/^(enhanced |improved )?prompt:\s*/i, "").trim();
+      if (!cleaned) throw new ServiceError("NO_TEXT", "The service answered without a prompt. Try again.", 502);
+      return { text: cleaned.slice(0, 2000), model: out.model };
+    } catch (err) {
+      logFailure(`Enhance prompt · ${service}${model ? ` · ${model}` : ""}`, err);
+      throw err;
+    }
+  });
   handle("darkroom-codex-test", async ({ model }) => {
     try {
       return await services.testCodex(model);

@@ -97,6 +97,10 @@ const dr = {
   refs: new Map(), // photo id → extra image paths for Edit (image 1 is always the photo)
   codexTest: null, // { ok, text } from the last Test ChatGPT
   editingCustom: "", // id of the own service being edited in the form, or ""
+  writers: null, // text services that can enhance a prompt
+  enhancing: false,
+  enhanceUndo: null, // the prompt before the last enhance
+  enhanceNote: "",
   dismissed: new Set(),
   notice: "",
   loaded: false,
@@ -131,6 +135,11 @@ async function drLoadServices() {
   } catch (error) {
     dr.services = [];
     dr.notice = error.message;
+  }
+  try {
+    dr.writers = await drCall("writers");
+  } catch {
+    dr.writers = [];
   }
   if (state.activeTool === "editor") renderTicket();
 }
@@ -671,6 +680,8 @@ function drChooseTool(key) {
   dr.toolKey = key;
   drRemember("tool", key);
   dr.notice = "";
+  dr.enhanceUndo = null;
+  dr.enhanceNote = "";
   render();
 }
 
@@ -734,6 +745,25 @@ function renderEditorTicket() {
   $("#edUndo").disabled = !dr.strokes.length;
   $("#edClear").disabled = !dr.strokes.length;
   $("#edNoteField").hidden = !tool.note;
+
+  // Enhance prompt (Venice or ChatGPT rewrites the words; the photo is not sent)
+  $("#edEnhanceField").hidden = !(tool.note && !tool.local);
+  if (tool.note && !tool.local) {
+    const writers = (dr.writers || []).filter((w) => !w.error);
+    const writer = writers.find((w) => w.id === drRemember("writer")) || writers.find((w) => w.id === "codex") || writers[0] || null;
+    drFillSelect($("#edWriter"), writers.length ? writers.map((w) => ({ value: w.id, label: w.name })) : [{ value: "", label: dr.writers ? "No service ready" : "Loading…" }], writer?.id || "");
+    $("#edWriter").disabled = !writers.length || dr.enhancing;
+    const models = writer?.models || [];
+    const wm = models.find((m) => m.id === drRemember(`writerModel.${writer?.id}`)) || models.find((m) => m.id === writer?.defaultModel) || models[0] || null;
+    drFillSelect($("#edWriterModel"), models.length ? models.map((m) => ({ value: m.id, label: m.name })) : [{ value: "", label: "—" }], wm?.id || "");
+    $("#edWriterModel").disabled = !models.length || dr.enhancing;
+    $("#edEnhance").disabled = !writer || dr.enhancing;
+    $("#edEnhance").textContent = dr.enhancing ? "Enhancing…" : "Enhance prompt";
+    $("#edEnhanceUndo").hidden = dr.enhanceUndo == null || dr.enhancing;
+    const down = (dr.writers || []).filter((w) => w.error);
+    $("#edEnhanceHelp").textContent = dr.enhanceNote || (!writers.length && dr.writers ? `To enhance a prompt, set up Venice or ChatGPT under Image services. ${down.map((w) => `${w.name}: ${w.error}`).join(" ")}` : "Rewrites your words into a clearer prompt. Only the text is sent, not the photo.");
+    $("#edEnhanceHelp").classList.toggle("ed-error", Boolean(dr.enhanceNote && dr.enhanceNote.startsWith("Could not")));
+  }
   if (tool.note) {
     $("#edNoteLabel").textContent = tool.note.label;
     $("#edNote").placeholder = tool.note.placeholder;
@@ -1010,6 +1040,31 @@ async function drSaveCustom() {
   render();
 }
 
+async function drEnhancePrompt() {
+  const photo = drPhoto();
+  const tool = drTool();
+  const note = $("#edNote").value.trim();
+  if (!note) {
+    dr.enhanceNote = "Could not enhance: write a prompt first.";
+    return render();
+  }
+  const service = $("#edWriter").value;
+  const model = $("#edWriterModel").value;
+  dr.enhancing = true;
+  dr.enhanceNote = `Enhancing with ${service === "codex" ? "ChatGPT" : "Venice"}…`;
+  render();
+  try {
+    const r = await drCall("enhance-prompt", { text: note, tool: tool.id, references: tool.refs ? drRefs(photo).length : 0, service, model });
+    dr.enhanceUndo = $("#edNote").value;
+    $("#edNote").value = r.text;
+    dr.enhanceNote = `Enhanced with ${service === "codex" ? "ChatGPT" : "Venice"} · ${r.model}. Edit it as you like.`;
+  } catch (error) {
+    dr.enhanceNote = `Could not enhance the prompt: ${error.message}`;
+  }
+  dr.enhancing = false;
+  render();
+}
+
 async function drTestCodex() {
   dr.codexTest = { running: true, text: "Testing ChatGPT through Codex…" };
   render();
@@ -1160,6 +1215,24 @@ function drBindTicket() {
   });
   $("#edCodexPathSave").addEventListener("click", () => drSettingsCall("settings-update", { codex: { path: $("#edCodexPath").value.trim() } }));
   $("#edCodexTest").addEventListener("click", drTestCodex);
+  $("#edEnhance").addEventListener("click", drEnhancePrompt);
+  $("#edEnhanceUndo").addEventListener("click", () => {
+    if (dr.enhanceUndo == null) return;
+    $("#edNote").value = dr.enhanceUndo;
+    dr.enhanceUndo = null;
+    dr.enhanceNote = "";
+    render();
+  });
+  $("#edWriter").addEventListener("input", (e) => {
+    drRemember("writer", e.target.value);
+    dr.enhanceNote = "";
+    renderTicket();
+  });
+  $("#edWriterModel").addEventListener("input", (e) => {
+    const w = $("#edWriter").value;
+    if (w) drRemember(`writerModel.${w}`, e.target.value);
+    renderTicket();
+  });
   $("#edLog").addEventListener("click", () => drCall("log").catch((error) => {
     dr.notice = error.message;
     render();
