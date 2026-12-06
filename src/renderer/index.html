@@ -294,6 +294,26 @@
               <span class="label" id="edNoteLabel">Note</span>
               <textarea id="edNote" class="textarea" rows="3"></textarea>
             </label>
+            <div class="ed-enhance" id="edEnhanceField" hidden>
+              <div class="ed-enhance-row">
+                <span class="control select"><select id="edWriter" aria-label="Enhance with"></select></span>
+                <span class="control select"><select id="edWriterModel" aria-label="Enhance model"></select></span>
+              </div>
+              <div class="ed-actions">
+                <button class="btn quiet small" id="edEnhance" type="button">Enhance prompt</button>
+                <button class="link" id="edEnhanceUndo" type="button" hidden>Undo enhance</button>
+              </div>
+              <p class="ed-help" id="edEnhanceHelp"></p>
+            </div>
+            <div class="field" id="edRefsField" hidden>
+              <span class="label split">Images <span id="edRefsCount"></span></span>
+              <ol class="ed-refs" id="edRefs"></ol>
+              <div class="ed-actions">
+                <button class="btn quiet small" id="edRefsAdd" type="button">Add images…</button>
+                <button class="link" id="edRefsClear" type="button" hidden>Remove all</button>
+              </div>
+              <p class="ed-help" id="edRefsHelp"></p>
+            </div>
             <label class="field" id="edServiceField" hidden>
               <span class="label split">Service <span class="ed-balance" id="edBalance" hidden></span></span>
               <span class="control select"><select id="edService"></select></span>
@@ -322,14 +342,20 @@
               </div>
             </div>
 
-            <details class="ed-section ed-services">
+            <details class="ed-section ed-services" id="edServices">
               <summary class="label">Image services</summary>
               <p class="ed-help" id="edSvcSource"></p>
-              <div class="ed-actions">
-                <button class="btn quiet small" id="edImportDirector" type="button" hidden>Copy Director's settings</button>
-                <button class="btn quiet small" id="edImportMise" type="button" hidden>Copy MISE's settings</button>
-                <button class="btn quiet small" id="edRecheck" type="button">Check again</button>
+
+              <div class="field">
+                <span class="label">Copy settings from another app</span>
+                <div class="ed-actions">
+                  <button class="btn quiet small" id="edImportDirector" type="button">Copy Director's settings</button>
+                  <button class="btn quiet small" id="edImportMise" type="button">Copy MISE's settings</button>
+                  <button class="btn quiet small" id="edRecheck" type="button">Check again</button>
+                </div>
+                <p class="ed-help" id="edImportHelp">Copies the Venice key, the ChatGPT choice and any other services into ReproKit. Services you added here are kept. Director and MISE are only read, never changed.</p>
               </div>
+
               <div class="field">
                 <span class="label split">Venice <span id="edVeniceState"></span></span>
                 <div class="ed-key">
@@ -339,12 +365,38 @@
                 </div>
                 <label class="check"><input id="edSafeMode" type="checkbox" checked /><span class="box"></span>Safe mode</label>
               </div>
-              <label class="field">
-                <span class="label split">ChatGPT <span id="edCodexState"></span></span>
-                <span class="control select"><select id="edCodexModel"></select></span>
-              </label>
-              <p class="ed-help" id="edCustomList"></p>
-              <p class="ed-help">Keys stay on this Mac in ReproKit's data folder. Until you save one here, ReproKit uses Director's settings (or MISE's) if they are on this Mac.</p>
+
+              <div class="field">
+                <span class="label split">ChatGPT (Codex) <span id="edCodexState"></span></span>
+                <span class="control select"><select id="edCodexModel" aria-label="ChatGPT model"></select></span>
+                <div class="ed-key">
+                  <span class="control"><input id="edCodexPath" type="text" placeholder="Codex path (found by itself if empty)" autocomplete="off" spellcheck="false" /></span>
+                  <button class="btn quiet small" id="edCodexPathSave" type="button">Save</button>
+                </div>
+                <div class="ed-actions">
+                  <button class="btn quiet small" id="edCodexTest" type="button">Test ChatGPT</button>
+                  <button class="link" id="edLog" type="button">Show log</button>
+                </div>
+                <p class="ed-help" id="edCodexTestResult" role="status"></p>
+                <p class="ed-help">Uses your ChatGPT plan through Codex on this Mac: no API key. A test takes a few seconds and makes no picture.</p>
+              </div>
+
+              <div class="field">
+                <span class="label">Your own services</span>
+                <ul class="ed-custom" id="edCustom"></ul>
+                <div class="ed-custom-form" id="edCustomForm">
+                  <span class="control"><input id="edCustomName" type="text" placeholder="Name, e.g. OpenAI" autocomplete="off" /></span>
+                  <span class="control"><input id="edCustomUrl" type="url" placeholder="Base URL, e.g. https://api.openai.com/v1" autocomplete="off" spellcheck="false" /></span>
+                  <span class="control"><input id="edCustomKey" type="password" placeholder="API key (blank keeps the saved one)" autocomplete="off" /></span>
+                  <span class="control"><input id="edCustomModels" type="text" placeholder="Models, e.g. gpt-image-1, gpt-image-1-mini" autocomplete="off" spellcheck="false" /></span>
+                  <div class="ed-actions">
+                    <button class="btn quiet small" id="edCustomSave" type="button">Add service</button>
+                    <button class="link" id="edCustomCancel" type="button" hidden>Cancel</button>
+                  </div>
+                </div>
+                <p class="ed-help">Any service that speaks the OpenAI Images API (POST /images/edits). It is used for the fixes, Fix and Edit.</p>
+              </div>
+              <p class="ed-help">Keys stay on this Mac in ReproKit's data folder, readable by you only, and never reach this window: it only sees the last four characters. Until you save something here, ReproKit uses Director's settings (or MISE's) if they are on this Mac.</p>
             </details>
           </section>
 

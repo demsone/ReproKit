@@ -26,7 +26,7 @@ const DR_TOOLS = [
     desc: `Removes purple and green fringes (chromatic aberration) on high-contrast edges. ${DR_SAME}`,
     note: { ...DR_ADD_NOTE, placeholder: "e.g. on the branches against the sky" } },
   { id: "mask", group: "Clean up", label: "Paint & Fix", button: "Paint & Fix", model: true,
-    desc: "Paint over the area to change, then say what to do there. Only the painted area changes. Uses Venice.",
+    desc: "Paint over the area to change, then say what to do there. Only the painted area changes. Uses Venice or ChatGPT (Venice keeps the rest more exactly).",
     note: { label: "What to do in the painted area", placeholder: "e.g. remove the sensor spot; remove the power line", required: true } },
   { id: "tones", group: "Tone & look", label: "Recover Highlights / Shadows", button: "Highlights / Shadows", model: true,
     desc: `Brings back detail in blown highlights and blocked shadows, like careful dodging and burning. No HDR look; the mood stays. ${DR_SAME}`,
@@ -42,6 +42,9 @@ const DR_TOOLS = [
   { id: "fix", group: "Your words", label: "Fix", button: "Fix…", model: true,
     desc: `Describe one fix in plain words. Everything else in the photograph stays as it is. ${DR_SAME}`,
     note: { label: "What to fix", placeholder: "e.g. remove the exit sign above the door", required: true } },
+  { id: "edit", group: "Your words", label: "Edit", button: "Edit…", model: true, refs: true,
+    desc: "Edit the photo with one prompt, in your own words. Add up to five more images (six in all) to repaint it with them: image 1 is this photo, the others are references, e.g. a sky, a garment, a texture. Venice (any edit model) or ChatGPT. Saved at this photo's pixel size and format.",
+    note: { label: "Prompt", placeholder: "e.g. replace the sky with the sky from image 2; make it dusk", required: true } },
   { id: "upscale", group: "Size & output", label: "Upscale 2×", button: "Upscale 2×", scale: 2, desc: "AI upscale to twice the pixel size. Works from a 2048 px copy, so it suits small files. Uses Venice." },
   { id: "upscale", group: "Size & output", label: "Upscale 4×", button: "Upscale 4×", scale: 4, desc: "AI upscale to four times the pixel size, from a 1024 px copy. Uses Venice." },
   { id: "print", group: "Size & output", label: "Print Ready", button: "Print Ready",
@@ -52,14 +55,24 @@ const DR_GROUPS = [...new Set(DR_TOOLS.map((t) => t.group))];
 const drToolKey = (t) => (t.scale ? `${t.id}-${t.scale}` : t.id);
 const DR_VERSION_LABEL = {
   refocus: "Refocused", dustbuster: "Dust busted", grain: "Film look", sharpen: "Sharpened", denoise: "Denoised", dust: "Dust cleaned", spots: "Spots removed",
-  fringe: "Fringing fixed", tones: "Tones recovered", straighten: "Straightened", restore: "Restored", fix: "Fixed", mask: "Painted fix",
+  fringe: "Fringing fixed", tones: "Tones recovered", straighten: "Straightened", restore: "Restored", fix: "Fixed", edit: "Edited", mask: "Painted fix",
   upscale: "Upscaled", print: "Print ready", background: "No background"
 };
 const drVersionLabel = (v) => (v.tool === "upscale" ? `Upscaled ${v.scale || 2}×` : v.tool === "print" ? `Print ready · ${String(v.model).split(" at ")[0]}` : v.tool === "grain" ? `Film · ${v.model}` : DR_VERSION_LABEL[v.tool] || v.tool);
 
+// Remembered choices: kept in memory first (so a choice always sticks), and in localStorage between launches.
+const drMemory = new Map();
 function drRemember(key, value) {
+  if (value === undefined) {
+    if (drMemory.has(key)) return drMemory.get(key);
+    try {
+      return localStorage.getItem(`retouch.${key}`) || "";
+    } catch {
+      return "";
+    }
+  }
+  drMemory.set(key, value);
   try {
-    if (value === undefined) return localStorage.getItem(`retouch.${key}`) || "";
     localStorage.setItem(`retouch.${key}`, value);
   } catch {
     /* storage unavailable */
@@ -81,6 +94,13 @@ const dr = {
   refocus: null,
   printSizes: [],
   jobs: new Map(),
+  refs: new Map(), // photo id → extra image paths for Edit (image 1 is always the photo)
+  codexTest: null, // { ok, text } from the last Test ChatGPT
+  editingCustom: "", // id of the own service being edited in the form, or ""
+  writers: null, // text services that can enhance a prompt
+  enhancing: false,
+  enhanceUndo: null, // the prompt before the last enhance
+  enhanceNote: "",
   dismissed: new Set(),
   notice: "",
   loaded: false,
@@ -115,6 +135,11 @@ async function drLoadServices() {
   } catch (error) {
     dr.services = [];
     dr.notice = error.message;
+  }
+  try {
+    dr.writers = await drCall("writers");
+  } catch {
+    dr.writers = [];
   }
   if (state.activeTool === "editor") renderTicket();
 }
@@ -176,13 +201,29 @@ function drUsable(tool = drTool()) {
   return (dr.services || []).filter((s) => s.tools.includes(tool.id) && !s.error);
 }
 
+// Services that could do this fix but are not ready, with the reason (shown, never hidden).
+function drNotReady(tool = drTool()) {
+  const all = (dr.services || []).filter((s) => s.error);
+  if (tool.local || tool.id === "print") return [];
+  if (["upscale", "background"].includes(tool.id)) return all.filter((s) => s.kind === "venice");
+  if (tool.id === "mask") return all.filter((s) => s.kind === "venice" || s.kind === "codex");
+  return all;
+}
+
 function drChosen(tool = drTool()) {
   const usable = drUsable(tool);
   const svc = usable.find((s) => s.id === drRemember("service")) || usable[0] || null;
   const models = svc?.models || [];
-  const model = models.find((m) => m.id === drRemember("model")) || models.find((m) => m.id === svc?.defaultModel) || models[0] || null;
+  const remembered = svc ? drRemember(`model.${svc.id}`) || drRemember("model") : "";
+  const model = models.find((m) => m.id === remembered) || models.find((m) => m.id === svc?.defaultModel) || models[0] || null;
   return { usable, svc, model };
 }
+
+function drRefs(photo = drPhoto()) {
+  return (photo && dr.refs.get(photo.id)) || [];
+}
+
+const drMaxImages = (model) => Math.max(1, Math.min(6, model?.maxImages || 6));
 
 function drPrice(tool = drTool()) {
   if (tool.id === "print") return "";
@@ -639,15 +680,19 @@ function drChooseTool(key) {
   dr.toolKey = key;
   drRemember("tool", key);
   dr.notice = "";
+  dr.enhanceUndo = null;
+  dr.enhanceNote = "";
   render();
 }
 
 /* ---------- Ticket ---------- */
 
+// Note: a <select> fires "input" before "change", and app.js re-renders the ticket on every "input".
+// The selects filled here therefore save the choice on "input", before that re-render runs.
 function drFillSelect(select, options, value) {
   const key = JSON.stringify(options);
   if (select.dataset.key !== key) {
-    select.replaceChildren(...options.map((o) => h("option", { value: o.value }, o.label)));
+    select.replaceChildren(...options.map((o) => h("option", o.disabled ? { value: o.value, disabled: "" } : { value: o.value }, o.label)));
     select.dataset.key = key;
   }
   if (value != null) select.value = value;
@@ -700,6 +745,25 @@ function renderEditorTicket() {
   $("#edUndo").disabled = !dr.strokes.length;
   $("#edClear").disabled = !dr.strokes.length;
   $("#edNoteField").hidden = !tool.note;
+
+  // Enhance prompt (Venice or ChatGPT rewrites the words; the photo is not sent)
+  $("#edEnhanceField").hidden = !(tool.note && !tool.local);
+  if (tool.note && !tool.local) {
+    const writers = (dr.writers || []).filter((w) => !w.error);
+    const writer = writers.find((w) => w.id === drRemember("writer")) || writers.find((w) => w.id === "codex") || writers[0] || null;
+    drFillSelect($("#edWriter"), writers.length ? writers.map((w) => ({ value: w.id, label: w.name })) : [{ value: "", label: dr.writers ? "No service ready" : "Loading…" }], writer?.id || "");
+    $("#edWriter").disabled = !writers.length || dr.enhancing;
+    const models = writer?.models || [];
+    const wm = models.find((m) => m.id === drRemember(`writerModel.${writer?.id}`)) || models.find((m) => m.id === writer?.defaultModel) || models[0] || null;
+    drFillSelect($("#edWriterModel"), models.length ? models.map((m) => ({ value: m.id, label: m.name })) : [{ value: "", label: "—" }], wm?.id || "");
+    $("#edWriterModel").disabled = !models.length || dr.enhancing;
+    $("#edEnhance").disabled = !writer || dr.enhancing;
+    $("#edEnhance").textContent = dr.enhancing ? "Enhancing…" : "Enhance prompt";
+    $("#edEnhanceUndo").hidden = dr.enhanceUndo == null || dr.enhancing;
+    const down = (dr.writers || []).filter((w) => w.error);
+    $("#edEnhanceHelp").textContent = dr.enhanceNote || (!writers.length && dr.writers ? `To enhance a prompt, set up Venice or ChatGPT under Image services. ${down.map((w) => `${w.name}: ${w.error}`).join(" ")}` : "Rewrites your words into a clearer prompt. Only the text is sent, not the photo.");
+    $("#edEnhanceHelp").classList.toggle("ed-error", Boolean(dr.enhanceNote && dr.enhanceNote.startsWith("Could not")));
+  }
   if (tool.note) {
     $("#edNoteLabel").textContent = tool.note.label;
     $("#edNote").placeholder = tool.note.placeholder;
@@ -708,13 +772,39 @@ function renderEditorTicket() {
   // Service and model
   const showService = !tool.local && !isPrint;
   const { usable, svc, model } = drChosen(tool);
+  const notReady = drNotReady(tool);
   $("#edServiceField").hidden = !showService;
   if (showService) {
-    drFillSelect($("#edService"), usable.length ? usable.map((s) => ({ value: s.id, label: s.name })) : [{ value: "", label: dr.services ? "No service ready" : "Loading…" }], svc?.id || "");
+    const options = usable.length ? usable.map((s) => ({ value: s.id, label: s.name })) : [{ value: "", label: dr.services ? "No service ready" : "Loading…" }];
+    drFillSelect($("#edService"), [...options, ...notReady.map((s) => ({ value: `off:${s.id}`, label: `${s.name} · not ready`, disabled: true }))], svc?.id || "");
     $("#edService").disabled = !usable.length;
   }
   $("#edModelField").hidden = !(showService && tool.model && svc);
-  if (showService && tool.model && svc) drFillSelect($("#edModel"), svc.models.map((m) => ({ value: m.id, label: `${m.name}${m.included ? " · included" : m.price != null ? ` · ${drFormatUsd(m.price)}` : ""}` })), model?.id || "");
+  if (showService && tool.model && svc) {
+    const many = tool.refs ? (m) => ` · ${m.maxImages > 1 ? `up to ${m.maxImages} images` : "1 image"}` : () => "";
+    drFillSelect($("#edModel"), svc.models.map((m) => ({ value: m.id, label: `${m.name}${m.included ? " · included" : m.price != null ? ` · ${drFormatUsd(m.price)}` : ""}${many(m)}` })), model?.id || "");
+  }
+
+  // Edit: this photo plus up to five more images
+  $("#edRefsField").hidden = !(tool.refs && photo);
+  if (tool.refs && photo) {
+    const refs = drRefs(photo);
+    const max = drMaxImages(svc && model ? model : null);
+    const total = 1 + refs.length;
+    $("#edRefsCount").textContent = `${total} of ${max}`;
+    $("#edRefs").replaceChildren(
+      h("li", { class: "base" }, h("span", {}, `${cur.label} (this photo)`)),
+      ...refs.map((r, i) =>
+        h("li", { class: i + 2 > max ? "over" : "" }, h("span", { title: r }, basename(r)), h("button", { class: "link", type: "button", "aria-label": `Remove ${basename(r)}`, onclick: () => { dr.refs.set(photo.id, refs.filter((x) => x !== r)); renderTicket(); } }, "Remove"))
+      )
+    );
+    $("#edRefsAdd").disabled = total >= 6;
+    $("#edRefsClear").hidden = !refs.length;
+    $("#edRefsHelp").textContent = total > max
+      ? `${model?.name || "This model"} takes ${max === 1 ? "one image" : `up to ${max} images`}. Remove ${total - max}, or choose another model.`
+      : refs.length ? "Image 1 is edited; the others are references. Say in the prompt how to use them (\"image 2\", \"image 3\"…)." : "One image: a prompt edit of this photo. Add images to repaint it with them.";
+    $("#edRefsHelp").classList.toggle("ed-error", total > max);
+  }
   const venice = (dr.services || []).find((s) => s.id === "venice");
   $("#edBalance").hidden = !(showService && svc?.id === "venice" && venice?.balance);
   if (venice?.balance) {
@@ -722,8 +812,12 @@ function renderEditorTicket() {
     const usd = typeof b.balance === "number" ? b.balance : b.data?.balances?.USD ?? b.balances?.USD ?? b.usd;
     $("#edBalance").textContent = typeof usd === "number" ? `Venice balance ${drFormatUsd(usd)}` : "";
   }
-  $("#edServiceHelp").hidden = !(showService && dr.services && !usable.length);
-  $("#edServiceHelp").textContent = `${["mask", "upscale", "background"].includes(tool.id) ? `${tool.label} uses Venice. ` : ""}Set up an image service under Image services below.`;
+  $("#edServiceHelp").hidden = !(showService && dr.services && (!usable.length || notReady.length));
+  $("#edServiceHelp").textContent = [
+    !usable.length ? `${["upscale", "background"].includes(tool.id) ? `${tool.label} uses Venice. ` : tool.id === "mask" ? "Paint & Fix uses Venice or ChatGPT. " : ""}No service is ready: set one up under Image services below.` : "",
+    ...notReady.map((s) => `${s.name}: ${s.error}`)
+  ].filter(Boolean).join(" ");
+  $("#edServiceHelp").classList.toggle("ed-error", !usable.length);
   $("#edWorksOn").textContent = photo ? `Works on: ${cur.label}. The result is a new version; nothing is overwritten.` : "";
   $("#edNotice").hidden = !dr.notice;
   $("#edNotice").textContent = dr.notice;
@@ -749,7 +843,8 @@ function renderEditorTicket() {
       ? [
           ["Made with", `${DR_VERSION_LABEL[v.tool] || v.tool} · ${svcName(v.service)}${v.model ? ` · ${v.model}` : ""}`],
           ["Made from", cur.parent ? drVersionLabel(cur.parent) : "Original"],
-          v.note ? ["Note", v.note] : null,
+          v.note ? [v.tool === "edit" ? "Prompt" : "Note", v.note] : null,
+          v.references?.length ? ["With", v.references.join(", ")] : null,
           ["Size", `${v.savedSize}${v.serviceSize && v.serviceSize !== v.savedSize ? ` (service gave ${v.serviceSize})` : ""}`],
           v.costUsd != null ? ["Cost", drFormatUsd(v.costUsd)] : null,
           v.savedTo ? ["Saved to", tildify(v.savedTo), "mono"] : null
@@ -772,10 +867,28 @@ function renderEditorTicket() {
     $("#edVeniceRemove").hidden = !st.venice.configured;
     $("#edSafeMode").checked = st.venice.safeMode;
     $("#edCodexState").textContent = st.codex.found ? `Codex found · ${tildify(st.codex.path)}` : "Codex not found on this Mac";
+    $("#edCodexState").classList.toggle("ed-error", !st.codex.found);
     drFillSelect($("#edCodexModel"), st.codex.models.map((m) => ({ value: m.id, label: m.name })), st.codex.model);
-    $("#edImportDirector").hidden = !st.available.director;
-    $("#edImportMise").hidden = !st.available.mise;
-    $("#edCustomList").textContent = st.custom.length ? `Also: ${st.custom.map((c) => c.name).join(", ")}` : "";
+    if (document.activeElement !== $("#edCodexPath")) $("#edCodexPath").value = st.codex.savedPath || "";
+    $("#edCodexTestResult").textContent = dr.codexTest?.text || "";
+    $("#edCodexTestResult").classList.toggle("ed-error", dr.codexTest?.ok === false);
+    $("#edCodexTestResult").classList.toggle("ed-ok", dr.codexTest?.ok === true);
+    $("#edCodexTest").disabled = dr.codexTest?.running === true;
+    $("#edImportDirector").disabled = !st.available.director;
+    $("#edImportDirector").textContent = st.available.director ? "Copy Director's settings" : "Director: not on this Mac";
+    $("#edImportMise").disabled = !st.available.mise;
+    $("#edImportMise").textContent = st.available.mise ? "Copy MISE's settings" : "MISE: not on this Mac";
+    $("#edCustom").replaceChildren(
+      ...(st.custom.length
+        ? st.custom.map((c) =>
+            h("li", {},
+              h("span", { title: c.baseUrl }, `${c.name} · ${c.models.join(", ") || "no models"}${c.keyHint ? ` · key ${c.keyHint}` : " · no key"}`),
+              h("button", { class: "link", type: "button", onclick: () => drEditCustom(c.id) }, "Edit"),
+              h("button", { class: "link", type: "button", onclick: () => drRemoveCustom(c.id) }, "Remove")))
+        : [h("li", {}, h("span", { class: "ed-help" }, "None yet."))])
+    );
+    $("#edCustomSave").textContent = dr.editingCustom ? "Save changes" : "Add service";
+    $("#edCustomCancel").hidden = !dr.editingCustom;
   }
 }
 
@@ -822,6 +935,10 @@ async function drRun() {
     dr.notice = "No image service is ready for this fix. Set one up under Image services.";
     return render();
   }
+  if (tool.refs && model && 1 + drRefs(photo).length > drMaxImages(model)) {
+    dr.notice = `${model.name} takes ${drMaxImages(model) === 1 ? "one image" : `up to ${drMaxImages(model)} images`}. Remove some, or choose another model.`;
+    return render();
+  }
   const cur = drCurrent(photo);
   const input = {
     photoId: photo.id,
@@ -832,6 +949,7 @@ async function drRun() {
     model: tool.model ? model?.id : undefined,
     note: tool.note ? note : "",
     mask,
+    references: tool.refs ? drRefs(photo) : undefined,
     printSize: tool.id === "print" ? $("#edPrintSize").value : undefined,
     blur: tool.id === "refocus" ? $("#edBlur").value : undefined,
     strength: tool.id === "refocus" ? Number($("#edStrength").value) / 100 : undefined,
@@ -865,6 +983,106 @@ async function drSettingsCall(channel, payload) {
   render();
 }
 
+// Own services: the list comes from the main process without keys; a key is only ever sent, never read back.
+function drCustomPayload(changed) {
+  const list = (dr.settings?.custom || []).map((c) => ({ id: c.id, name: c.name, baseUrl: c.baseUrl, models: c.models }));
+  return changed(list);
+}
+
+function drEditCustom(id) {
+  const c = (dr.settings?.custom || []).find((x) => x.id === id);
+  if (!c) return;
+  dr.editingCustom = id;
+  $("#edCustomName").value = c.name;
+  $("#edCustomUrl").value = c.baseUrl;
+  $("#edCustomKey").value = "";
+  $("#edCustomModels").value = c.models.join(", ");
+  render();
+  $("#edCustomName").focus();
+}
+
+function drClearCustomForm() {
+  dr.editingCustom = "";
+  ["#edCustomName", "#edCustomUrl", "#edCustomKey", "#edCustomModels"].forEach((sel) => {
+    $(sel).value = "";
+  });
+}
+
+function drRemoveCustom(id) {
+  const c = (dr.settings?.custom || []).find((x) => x.id === id);
+  if (!c || !window.confirm(`Remove ${c.name} and its saved key from ReproKit?`)) return;
+  if (dr.editingCustom === id) drClearCustomForm();
+  drSettingsCall("settings-update", { custom: drCustomPayload((list) => list.filter((x) => x.id !== id)) });
+}
+
+async function drSaveCustom() {
+  const entry = {
+    id: dr.editingCustom || undefined,
+    name: $("#edCustomName").value.trim(),
+    baseUrl: $("#edCustomUrl").value.trim(),
+    apiKey: $("#edCustomKey").value,
+    models: $("#edCustomModels").value
+  };
+  if (!entry.name || !entry.baseUrl) {
+    dr.notice = "Give the service a name and its base URL.";
+    return render();
+  }
+  const custom = drCustomPayload((list) => (entry.id ? list.map((x) => (x.id === entry.id ? entry : x)) : [...list, entry]));
+  $("#edCustomKey").value = "";
+  try {
+    dr.settings = await drCall("settings-update", { custom });
+    drClearCustomForm();
+    dr.notice = `${entry.name} saved.`;
+  } catch (error) {
+    dr.notice = error.message;
+  }
+  await drLoadServices();
+  render();
+}
+
+async function drEnhancePrompt() {
+  const photo = drPhoto();
+  const tool = drTool();
+  const note = $("#edNote").value.trim();
+  if (!note) {
+    dr.enhanceNote = "Could not enhance: write a prompt first.";
+    return render();
+  }
+  const service = $("#edWriter").value;
+  const model = $("#edWriterModel").value;
+  dr.enhancing = true;
+  dr.enhanceNote = `Enhancing with ${service === "codex" ? "ChatGPT" : "Venice"}…`;
+  render();
+  try {
+    const r = await drCall("enhance-prompt", { text: note, tool: tool.id, references: tool.refs ? drRefs(photo).length : 0, service, model });
+    dr.enhanceUndo = $("#edNote").value;
+    $("#edNote").value = r.text;
+    dr.enhanceNote = `Enhanced with ${service === "codex" ? "ChatGPT" : "Venice"} · ${r.model}. Edit it as you like.`;
+  } catch (error) {
+    dr.enhanceNote = `Could not enhance the prompt: ${error.message}`;
+  }
+  dr.enhancing = false;
+  render();
+}
+
+async function drTestCodex() {
+  dr.codexTest = { running: true, text: "Testing ChatGPT through Codex…" };
+  render();
+  try {
+    const r = await drCall("codex-test", { model: $("#edCodexModel").value });
+    dr.codexTest = { ok: true, text: `ChatGPT works: ${r.signedIn}, ${r.version}, ${r.model} answered "${r.reply}" in ${r.seconds} s.` };
+  } catch (error) {
+    dr.codexTest = { ok: false, text: `ChatGPT test failed: ${error.message}` };
+  }
+  try {
+    dr.settings = await drCall("settings");
+  } catch {
+    /* keep the last settings */
+  }
+  await drLoadServices();
+  render();
+}
+
 function drBindTicket() {
   $("#edSingle").addEventListener("click", () => {
     dr.mode = "view";
@@ -874,15 +1092,36 @@ function drBindTicket() {
     dr.mode = "compare";
     render();
   });
-  $("#edService").addEventListener("change", (e) => {
+  $("#edService").addEventListener("input", (e) => {
     drRemember("service", e.target.value);
     renderTicket();
   });
-  $("#edModel").addEventListener("change", (e) => {
+  $("#edModel").addEventListener("input", (e) => {
+    const { svc } = drChosen();
+    if (svc) drRemember(`model.${svc.id}`, e.target.value);
     drRemember("model", e.target.value);
     renderTicket();
   });
-  $("#edPrintSize").addEventListener("change", (e) => drRemember("printSize", e.target.value));
+  $("#edRefsAdd").addEventListener("click", async () => {
+    const photo = drPhoto();
+    if (!photo) return;
+    try {
+      const picked = await drCall("pick-references");
+      const refs = [...drRefs(photo), ...picked.filter((p) => p !== photo.path)];
+      const unique = [...new Set(refs)];
+      if (unique.length > 5) dr.notice = "Six images at most: this photo and five more. The extra ones were left out.";
+      dr.refs.set(photo.id, unique.slice(0, 5));
+    } catch (error) {
+      dr.notice = error.message;
+    }
+    render();
+  });
+  $("#edRefsClear").addEventListener("click", () => {
+    const photo = drPhoto();
+    if (photo) dr.refs.delete(photo.id);
+    renderTicket();
+  });
+  $("#edPrintSize").addEventListener("input", (e) => drRemember("printSize", e.target.value));
   $("#edBrush").addEventListener("input", (e) => {
     dr.brush = Number(e.target.value);
   });
@@ -962,8 +1201,45 @@ function drBindTicket() {
   });
   $("#edVeniceRemove").addEventListener("click", () => drSettingsCall("settings-update", { venice: { removeKey: true } }));
   $("#edSafeMode").addEventListener("change", (e) => drSettingsCall("settings-update", { venice: { safeMode: e.target.checked } }));
-  $("#edCodexModel").addEventListener("change", (e) => drSettingsCall("settings-update", { codex: { model: e.target.value } }));
+  $("#edCodexModel").addEventListener("input", (e) => drSettingsCall("settings-update", { codex: { model: e.target.value } }));
   $("#edImportDirector").addEventListener("click", () => drSettingsCall("settings-import", { from: "director" }));
   $("#edImportMise").addEventListener("click", () => drSettingsCall("settings-import", { from: "mise" }));
-  $("#edRecheck").addEventListener("click", () => drLoadServices().then(render));
+  $("#edRecheck").addEventListener("click", async () => {
+    try {
+      dr.settings = await drCall("settings");
+    } catch {
+      /* keep the last settings */
+    }
+    await drLoadServices();
+    render();
+  });
+  $("#edCodexPathSave").addEventListener("click", () => drSettingsCall("settings-update", { codex: { path: $("#edCodexPath").value.trim() } }));
+  $("#edCodexTest").addEventListener("click", drTestCodex);
+  $("#edEnhance").addEventListener("click", drEnhancePrompt);
+  $("#edEnhanceUndo").addEventListener("click", () => {
+    if (dr.enhanceUndo == null) return;
+    $("#edNote").value = dr.enhanceUndo;
+    dr.enhanceUndo = null;
+    dr.enhanceNote = "";
+    render();
+  });
+  $("#edWriter").addEventListener("input", (e) => {
+    drRemember("writer", e.target.value);
+    dr.enhanceNote = "";
+    renderTicket();
+  });
+  $("#edWriterModel").addEventListener("input", (e) => {
+    const w = $("#edWriter").value;
+    if (w) drRemember(`writerModel.${w}`, e.target.value);
+    renderTicket();
+  });
+  $("#edLog").addEventListener("click", () => drCall("log").catch((error) => {
+    dr.notice = error.message;
+    render();
+  }));
+  $("#edCustomSave").addEventListener("click", drSaveCustom);
+  $("#edCustomCancel").addEventListener("click", () => {
+    drClearCustomForm();
+    render();
+  });
 }
