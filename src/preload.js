@@ -25,6 +25,13 @@ contextBridge.exposeInMainWorld("reprokit", {
     ipcRenderer.on("darkroom-event", listener);
     return () => ipcRenderer.removeListener("darkroom-event", listener);
   },
+  // Glossary and Builder (Style Foundry): one invoke per sf-* channel, plus model streaming events.
+  styleFoundry: (channel, payload) => ipcRenderer.invoke(`sf-${channel}`, payload),
+  onStyleFoundryEvent: (callback) => {
+    const listener = (_event, payload) => callback(payload);
+    ipcRenderer.on("sf-event", listener);
+    return () => ipcRenderer.removeListener("sf-event", listener);
+  },
   extractPalette: (payload) => ipcRenderer.invoke("extract-palette", payload),
   inspectImages: (payload) => ipcRenderer.invoke("inspect-images", payload),
   fileInfo: (payload) => ipcRenderer.invoke("file-info", payload),
