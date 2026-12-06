@@ -190,6 +190,56 @@
           </div>
         </section>
 
+        <!-- Markdown writer (Dev): wired by markdown.js -->
+        <section class="md-view" id="mdView" hidden>
+          <div class="md-bar">
+            <div class="md-doc">
+              <strong id="mdName">Untitled.md</strong>
+              <span class="md-state" id="mdState"></span>
+            </div>
+            <div class="md-actions">
+              <button class="btn quiet small" type="button" data-md="new" title="New document (⌘N)">New</button>
+              <button class="btn quiet small" type="button" data-md="open" title="Open a .md file (⌘O)">Open…</button>
+              <button class="btn quiet small" type="button" data-md="save" title="Save (⌘S)">Save</button>
+              <button class="btn quiet small" type="button" data-md="save-as" title="Save as (⇧⌘S)">Save as…</button>
+              <span class="md-sep"></span>
+              <button class="btn quiet small" type="button" data-md="copy" title="Copy the whole document as Markdown">Copy</button>
+              <button class="btn quiet small" type="button" data-md="copy-html" title="Copy as rich text, to paste into Mail, Notes, Docs or Slack">Copy rich</button>
+              <button class="btn quiet small" type="button" data-md="paste" title="Paste the clipboard at the cursor">Paste</button>
+            </div>
+          </div>
+          <div class="md-format" role="toolbar" aria-label="Format">
+            <button type="button" data-fmt="h1" title="Heading 1">H1</button>
+            <button type="button" data-fmt="h2" title="Heading 2">H2</button>
+            <button type="button" data-fmt="h3" title="Heading 3">H3</button>
+            <span class="md-sep"></span>
+            <button type="button" data-fmt="bold" title="Bold (⌘B)"><b>B</b></button>
+            <button type="button" data-fmt="italic" title="Italic (⌘I)"><i>I</i></button>
+            <button type="button" data-fmt="strike" title="Strikethrough"><s>S</s></button>
+            <button type="button" data-fmt="code" title="Inline code">`</button>
+            <button type="button" data-fmt="link" title="Link (⌘K)">Link</button>
+            <span class="md-sep"></span>
+            <button type="button" data-fmt="ul" title="Bulleted list">• List</button>
+            <button type="button" data-fmt="ol" title="Numbered list">1. List</button>
+            <button type="button" data-fmt="task" title="Task list">☐ Task</button>
+            <button type="button" data-fmt="quote" title="Quote">“ Quote</button>
+            <button type="button" data-fmt="fence" title="Code block">{ } Code</button>
+            <button type="button" data-fmt="table" title="Table">Table</button>
+            <button type="button" data-fmt="hr" title="Divider">—</button>
+            <span class="md-grow"></span>
+            <div class="segment-tabs md-mode" role="tablist" aria-label="View">
+              <button type="button" data-view="write">Write</button>
+              <button type="button" data-view="split">Split</button>
+              <button type="button" data-view="preview">Preview</button>
+            </div>
+          </div>
+          <div class="md-panes" id="mdPanes" data-view="split">
+            <textarea class="md-text" id="mdText" spellcheck="true" placeholder="Type, paste, drop a .md file here, or ask the AI writer on the right." aria-label="Markdown"></textarea>
+            <iframe class="md-preview" id="mdPreview" sandbox="" title="Preview"></iframe>
+          </div>
+          <div class="md-status" id="mdStatus"></div>
+        </section>
+
         <!-- Glossary and Builder (from Style Foundry): drawn by stylefoundry.js -->
         <section class="sf-view" id="sfView" hidden aria-live="off"></section>
         <div class="sf-toast" id="sfToast" role="status" hidden></div>
@@ -958,6 +1008,52 @@
           </section>
 
 
+          <!-- Markdown writer -->
+          <section class="settings md-ticket" data-settings="markdown">
+            <div class="field">
+              <span class="label">AI writer</span>
+              <select id="mdMode" class="segmented">
+                <option value="document" selected>Document</option>
+                <option value="prompt">Agent prompt</option>
+                <option value="improve">Improve</option>
+              </select>
+              <p class="md-hint" id="mdModeHint"></p>
+            </div>
+            <label class="field">
+              <span class="label" id="mdBriefLabel">What should it write?</span>
+              <textarea class="md-brief" id="mdBrief" rows="6"></textarea>
+            </label>
+            <div class="field-row">
+              <label class="field"><span class="label">Service</span><span class="control select"><select id="mdService"><option value="">Loading…</option></select></span></label>
+              <label class="field"><span class="label">Model</span><span class="control select"><select id="mdModel"></select></span></label>
+            </div>
+            <div class="field">
+              <span class="label">Put the result</span>
+              <select id="mdPlace" class="segmented">
+                <option value="replace" selected>Replace all</option>
+                <option value="cursor">At cursor</option>
+                <option value="end">At end</option>
+              </select>
+            </div>
+            <div class="md-write-row">
+              <button class="btn accent block" id="mdWrite" type="button">Write it</button>
+              <button class="btn quiet" id="mdStop" type="button" hidden>Stop</button>
+            </div>
+            <p class="md-note" id="mdWriteNote" hidden></p>
+            <div class="field">
+              <span class="label">Start from</span>
+              <div class="md-chips" id="mdTemplates"></div>
+            </div>
+            <div class="field" id="mdRecentField" hidden>
+              <span class="label">Recent</span>
+              <div class="md-recent" id="mdRecent"></div>
+            </div>
+            <div class="note">
+              <strong>Your files</strong>
+              <p>Open only reads. Save writes to the file you opened, or asks for a name for a new one; Save as always asks. Nothing is lost if you switch tools or quit: the draft is kept. Only text goes to the AI writer.</p>
+            </div>
+          </section>
+
           <!-- Glossary and Builder: filled by stylefoundry.js -->
           <section class="settings sf-ticket" data-settings="glossary" id="sfTicketGlossary"></section>
           <section class="settings sf-ticket" data-settings="builder" id="sfTicketBuilder"></section>
@@ -987,6 +1083,8 @@
     <script src="./xerox-core.js"></script>
     <script src="./darkroom.js"></script>
     <script src="./app.js"></script>
+    <script src="../vendor/marked.umd.js"></script>
+    <script src="./markdown.js"></script>
     <script type="module" src="./stylefoundry.js"></script>
   </body>
 </html>

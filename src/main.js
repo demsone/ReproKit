@@ -15,6 +15,7 @@ const { Worker } = require("node:worker_threads");
 const { EFFECTS, PHOTO_EXT, photoFormat, loadCopySource } = require("./effects");
 const devtools = require("./devtools");
 const darkroom = require("./darkroom/editor");
+const markdown = require("./markdown");
 
 const IMAGE_EXTENSIONS = new Set([".jpg", ".jpeg", ".png", ".gif", ".tif", ".tiff", ".bmp", ".avif", ".heic", ".heif", ".webp"]);
 const FONT_EXTENSIONS = new Set([".otf", ".ttf", ".woff", ".woff2"]);
@@ -171,7 +172,12 @@ function createMenu() {
         { label: "Choose output folder...", accelerator: "CmdOrCtrl+Shift+O", click: () => sendMenuCommand("choose-output") },
         { type: "separator" },
         { label: "Run current tool", accelerator: "CmdOrCtrl+Enter", click: () => sendMenuCommand("run-tool") },
-        { label: "Clear list", accelerator: "CmdOrCtrl+Backspace", click: () => sendMenuCommand("clear") },
+        // Not registered, so ⌘⌫ still deletes to the line start in text fields; the renderer clears the list outside them.
+        { label: "Clear list", accelerator: "CmdOrCtrl+Backspace", registerAccelerator: false, click: () => sendMenuCommand("clear") },
+        { type: "separator" },
+        { label: "New Markdown", accelerator: "CmdOrCtrl+N", click: () => sendMenuCommand("md-new") },
+        { label: "Save Markdown", accelerator: "CmdOrCtrl+S", click: () => sendMenuCommand("md-save") },
+        { label: "Save Markdown as...", accelerator: "CmdOrCtrl+Shift+S", click: () => sendMenuCommand("md-save-as") },
         { type: "separator" },
         process.platform === "darwin" ? { role: "close" } : { role: "quit" }
       ]
@@ -1227,6 +1233,9 @@ ipcMain.handle("copy-source", async (_event, payload) => {
 
 // Darkroom Retouch editor (ported from Director): its own session, jobs and image services.
 darkroom.register(ipcMain, { app, dialog, shell, BrowserWindow, effect: (effect, filePath, outputPath, options) => runEffectJob({ effect, filePath, outputPath, options }) });
+
+// Dev › Markdown: open, save, copy/paste and an AI writer (ChatGPT or Venice, via the Darkroom services).
+markdown.register(ipcMain, { dialog, clipboard, BrowserWindow, writers: darkroom.textWriters, write: darkroom.writeText });
 
 // Dev tools: Icon maker and SVG cleaner.
 ipcMain.handle("make-icons", async (_event, payload) => {

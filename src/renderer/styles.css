@@ -1907,3 +1907,52 @@ select.segmented { display: none; }
   .sf-style { grid-template-columns: minmax(180px, 240px) minmax(0, 1fr); gap: 28px; }
   .sf-row { grid-template-columns: 1fr; gap: 4px; }
 }
+
+/* =====================================================================
+   Markdown writer (Dev): editor + live preview on the stage, AI writer in the ticket.
+   ===================================================================== */
+.stage:has(> .md-view:not([hidden])) { padding-bottom: 16px; }
+.md-view { display: flex; flex-direction: column; flex: 1; gap: 10px; min-width: 0; min-height: 460px; }
+.md-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
+.md-doc { display: flex; align-items: baseline; gap: 10px; min-width: 0; }
+.md-doc strong { overflow: hidden; color: var(--ink); font-size: 14px; font-weight: 700; text-overflow: ellipsis; white-space: nowrap; }
+.md-state { flex: none; color: var(--dim); font-family: var(--mono); font-size: 11px; }
+.md-state.dirty { color: var(--gold); }
+.md-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.md-actions .btn.confirm { border-color: var(--bad); color: var(--bad); }
+.md-sep { width: 1px; height: 18px; margin: 0 4px; background: var(--line-soft); }
+.md-grow { flex: 1; }
+.md-format { display: flex; flex-wrap: wrap; align-items: center; gap: 2px; padding: 4px; border: 1px solid var(--line-soft); border-radius: 4px; background: var(--panel); }
+.md-format > button { height: 26px; min-width: 26px; padding: 0 6px; border: 0; border-radius: 3px; color: var(--muted); background: transparent; font-family: var(--mono); font-size: 12px; cursor: pointer; }
+.md-format > button:hover { color: var(--ink); background: var(--raised); }
+.md-format .md-mode { margin-left: auto; }
+.md-panes { display: grid; flex: 1; grid-template-columns: 1fr 1fr; gap: 10px; min-height: 0; }
+.md-panes[data-view="write"] { grid-template-columns: 1fr; }
+.md-panes[data-view="write"] .md-preview { display: none; }
+.md-panes[data-view="preview"] { grid-template-columns: 1fr; }
+.md-panes[data-view="preview"] .md-text { display: none; }
+.md-text, .md-preview { width: 100%; height: 100%; min-height: 380px; border: 1px solid var(--line-soft); border-radius: 4px; background: var(--sunken); }
+.md-text { padding: 18px 20px; resize: none; outline: none; color: var(--ink); font-family: var(--mono); font-size: 13px; line-height: 21px; font-weight: 400; tab-size: 2; }
+.md-text:focus { border-color: var(--cyan); }
+.md-text::placeholder { color: var(--dim); }
+.md-text[readonly] { opacity: 0.6; }
+.md-status { overflow: hidden; color: var(--dim); font-family: var(--mono); font-size: 11px; text-overflow: ellipsis; white-space: nowrap; }
+
+.md-ticket .md-hint { margin: 0; color: var(--dim); font-size: 12px; line-height: 17px; }
+.md-brief { width: 100%; min-height: 110px; padding: 9px 10px; border: 1px solid var(--line); border-radius: 4px; outline: none; resize: vertical; color: var(--ink); background: var(--sunken); font-family: var(--sans); font-size: 13px; line-height: 18px; }
+.md-brief:focus { border-color: var(--cyan); }
+.md-brief::placeholder { color: var(--dim); }
+.md-write-row { display: flex; gap: 8px; }
+.md-write-row .btn.accent { height: 36px; }
+.md-note { margin: 0; padding: 8px 12px; border-left: 2px solid var(--line); background: var(--sunken); color: var(--ink); font-size: 12px; line-height: 17px; overflow-wrap: anywhere; }
+.md-note.ok { border-color: var(--ok); }
+.md-note.bad { border-color: var(--bad); color: var(--bad); }
+.md-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.md-chip { height: 24px; padding: 0 8px; cursor: pointer; background: transparent; }
+.md-chip:hover { border-color: var(--muted); color: var(--ink); }
+.md-recent { display: grid; gap: 2px; }
+.md-recent-item { display: grid; gap: 1px; padding: 6px 8px; border: 0; border-radius: 3px; color: var(--ink); background: transparent; text-align: left; cursor: pointer; }
+.md-recent-item:hover, .md-recent-item.active { background: var(--raised); }
+.md-recent-item strong { overflow: hidden; font-size: 12px; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+.md-recent-item span { overflow: hidden; color: var(--dim); font-family: var(--mono); font-size: 10px; text-overflow: ellipsis; white-space: nowrap; }
+[data-theme="light"] .md-format > button, [data-theme="light"] .md-state, [data-theme="light"] .md-status { font-family: var(--sans); }

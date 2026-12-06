@@ -280,11 +280,11 @@ function codexClient({ codexPath, codexHome = path.join(os.homedir(), ".codex") 
     },
 
     // A text reply (as in Director): Codex writes its last message to a file.
-    async chat({ model, effort, system, user, signal }) {
+    async chat({ model, effort, system, user, signal, reply: rule = "Reply with the prompt text only." }) {
       const cwd = await fsp.mkdtemp(path.join(os.tmpdir(), "reprokit-codex-"));
       try {
         const outFile = path.join(cwd, "reply.txt");
-        const args = [...base(model, effort), "-o", outFile, `${system}\n\nDo not run shell commands or use tools. Reply with the prompt text only.\n\n${user}`];
+        const args = [...base(model, effort), "-o", outFile, `${system}\n\nDo not run shell commands or use tools. ${rule}\n\n${user}`];
         const { out, err, code } = await runCodex(codexPath, args, { signal, cwd });
         let reply = "";
         try {
@@ -556,10 +556,10 @@ class Services {
   }
 
   // Rewrites a prompt with Venice or ChatGPT. Only text is sent: never the photo.
-  async enhance({ service, model, system, user, signal }) {
+  async enhance({ service, model, system, user, signal, reply }) {
     if (service === "codex") {
       const m = CODEX_MODELS.some((x) => x.id === model) ? model : this.config.codex.model;
-      return { text: await this.codex().chat({ model: m, effort: "medium", system, user, signal }), model: m };
+      return { text: await this.codex().chat({ model: m, effort: "medium", system, user, signal, reply }), model: m };
     }
     if (service === "venice") {
       let m = model;

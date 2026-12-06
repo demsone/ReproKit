@@ -22,6 +22,7 @@ const ICON_PATHS = {
   "svg-cleaner": '<path d="M6.75 5.25L2.75 10L6.75 14.75"/><path d="M13.25 5.25L17.25 10L13.25 14.75"/><path d="M11.25 4.25L8.75 15.75"/>',
   glossary: '<path d="M3.75 2.75H14.25C15.35 2.75 16.25 3.65 16.25 4.75V17.25H5.75C4.65 17.25 3.75 16.35 3.75 15.25V2.75Z"/><path d="M3.75 15.25C3.75 14.15 4.65 13.25 5.75 13.25H16.25"/><path d="M7.25 6.25H12.75M7.25 9.25H11"/>',
   builder: '<path d="M2.75 2.75H8.25V8.25H2.75V2.75Z"/><path d="M11.75 2.75H17.25V8.25H11.75V2.75Z"/><path d="M2.75 11.75H8.25V17.25H2.75V11.75Z"/><path d="M14.5 11.25V17.75M11.25 14.5H17.75"/>',
+  markdown: '<path d="M2.75 4.75H17.25V15.25H2.75V4.75Z"/><path d="M5.25 12.5V7.5L7.5 10L9.75 7.5V12.5"/><path d="M13.5 7.5V12.5M11.75 10.75L13.5 12.5L15.25 10.75"/>',
   plus: '<path d="M10 4V16M4 10H16"/>',
   close: '<path d="M5.5 5.5L14.5 14.5M14.5 5.5L5.5 14.5"/>',
   check: '<path d="M4 10.5L7.75 14.25L16 6"/>',
@@ -39,7 +40,7 @@ function icon(name) {
 const GROUPS = [
   { label: "Darkroom", tools: ["editor", "images", "washer", "contact", "metadata", "grain", "dust"] },
   { label: "Design", tools: ["photocopy", "halftone", "paper", "dither", "duotone", "type", "palette"] },
-  { label: "Dev", tools: ["rename", "handoff", "icons", "svgclean", "glossary", "builder"] }
+  { label: "Dev", tools: ["markdown", "rename", "handoff", "icons", "svgclean", "glossary", "builder"] }
 ];
 
 const IMAGE_CHIPS = ["JPG", "PNG", "TIFF", "HEIC", "WEBP", "AVIF"];
@@ -62,6 +63,8 @@ const tools = [
   { id: "icons", code: "ICO", icon: "icon-maker", name: "Icon maker", title: "Make every app icon from one image", kicker: "Favicons and app icons", accept: "art", action: "Make icons", noun: "icon set", perFile: true, drop: "Drop a logo or icon (SVG or 1024 px PNG)", hint: "Favicons with a manifest, iOS, Android and macOS (.icns) icons from one square artwork.", chips: ["SVG", "PNG", "JPG"] },
   { id: "svgclean", code: "SVG", icon: "svg-cleaner", name: "SVG cleaner", title: "Clean and shrink SVGs", kicker: "Optimise vectors", accept: "svg", action: "Clean SVGs", noun: "SVG", perFile: true, drop: "Drop SVG files", hint: "Strips editor junk, rounds numbers and merges paths. Writes a .min.svg copy; originals stay put.", chips: ["SVG"] },
   { id: "rename", code: "REN", icon: "renamer", name: "Batch renamer", title: "Clean production filenames", kicker: "Asset naming", accept: "all", action: "Rename files", noun: "file", drop: "Drop files to rename", hint: "Any file type. Use the Figma preset for exported frames and slices.", chips: ["ANY FILE"] },
+  // Markdown has no bench either: src/renderer/markdown.js draws it.
+  { id: "markdown", code: "MD", icon: "markdown", name: "Markdown", view: true, title: "Write Markdown", kicker: "Open, write, save, AI writer", accept: "none", action: "Save", noun: "document", drop: "", hint: "", chips: [] },
   // Glossary and Builder come from Style Foundry. They have no bench: src/renderer/stylefoundry.js draws them.
   { id: "glossary", code: "GLO", icon: "glossary", name: "Glossary", isNew: true, view: true, title: "Learn the design styles", kicker: "51 styles for art direction", accept: "none", action: "Random style", noun: "style", drop: "", hint: "", chips: [] },
   { id: "builder", code: "BLD", icon: "builder", name: "Builder", isNew: true, view: true, title: "Fuse styles into art direction", kicker: "Brief, prompt, Figma", accept: "none", action: "Write prompt", noun: "style", drop: "", hint: "", chips: [] },
@@ -141,6 +144,7 @@ const el = {
   washerView: $("#washerView"),
   editorView: $("#editorView"),
   sfView: $("#sfView"),
+  mdView: $("#mdView"),
   washerTally: $("#washerTally"),
   washerFileList: $("#washerFileList"),
   washerFilesMeta: $("#washerFilesMeta"),
@@ -499,14 +503,15 @@ function renderStage() {
   el.toolTitle.textContent = tool.title;
 
   // Glossary and Builder: no bench, no results. The bench's files stay put for the other tools.
-  el.sfView.hidden = !tool.view;
+  el.sfView.hidden = !tool.view || tool.id === "markdown";
+  el.mdView.hidden = tool.id !== "markdown";
   el.stage.classList.toggle("sf-mode", Boolean(tool.view));
   if (tool.view) {
     el.benchState.hidden = true;
     el.clearButton.hidden = true;
     for (const node of [el.dropZone, el.exifMissing, el.dropStrip, el.copyPanel, el.jobPanel, el.sheetPanel, el.washerView, el.editorView, el.resultsPanel]) node.hidden = true;
     el.stage.classList.remove("editing");
-    window.StyleFoundry?.renderStage(tool.id);
+    viewHost(tool)?.renderStage(tool.id);
     return;
   }
   el.benchState.hidden = hasFiles;
@@ -727,7 +732,7 @@ function runButtonLabel(tool) {
 function renderTicketFoot(tool) {
   const n = state.files.length;
   if (tool.view) {
-    const foot = window.StyleFoundry?.foot(tool.id) || { label: tool.action, disabled: true, left: "Loading…", right: "", hint: "" };
+    const foot = viewHost(tool)?.foot(tool.id) || { label: tool.action, disabled: true, left: "Loading…", right: "", hint: "" };
     el.stopButton.hidden = true;
     el.runProgress.hidden = true;
     el.runButton.hidden = Boolean(foot.hidden);
@@ -1775,7 +1780,7 @@ let tickTimer = null;
 async function runActiveTool() {
   const tool = activeTool();
   if (tool.view) {
-    if (!el.runButton.disabled) window.StyleFoundry?.run(tool.id);
+    if (!el.runButton.disabled) viewHost(tool)?.run(tool.id);
     return;
   }
   if (el.runButton.dataset.mode === "reveal" && tool.id === "washer") {
@@ -1861,6 +1866,11 @@ function populateFilmSelect() {
 
 /* ---------- Drag and drop ---------- */
 
+// Tools without a bench draw themselves: Markdown (markdown.js), Glossary and Builder (stylefoundry.js).
+function viewHost(tool) {
+  return tool.id === "markdown" ? window.MarkdownTool : window.StyleFoundry;
+}
+
 function droppedPaths(event) {
   return Array.from(event.dataTransfer?.files || []).map((file) => window.reprokit.pathForFile(file) || file.path).filter(Boolean);
 }
@@ -1872,7 +1882,7 @@ function setDragActive(active) {
 
 document.addEventListener("dragover", (event) => {
   event.preventDefault();
-  const blocked = state.busy || Boolean(activeTool().view);
+  const blocked = state.busy || (Boolean(activeTool().view) && !viewHost(activeTool())?.drop);
   if (event.dataTransfer) event.dataTransfer.dropEffect = blocked ? "none" : "copy";
   if (!blocked) setDragActive(true);
 });
@@ -1882,7 +1892,10 @@ document.addEventListener("dragleave", (event) => {
 document.addEventListener("drop", (event) => {
   event.preventDefault();
   setDragActive(false);
-  if (!state.busy) addFiles(droppedPaths(event));
+  if (state.busy) return;
+  const host = activeTool().view ? viewHost(activeTool()) : null;
+  if (host) host.drop?.(droppedPaths(event));
+  else addFiles(droppedPaths(event));
 });
 
 /* ---------- Wiring ---------- */
@@ -1890,7 +1903,7 @@ document.addEventListener("drop", (event) => {
 async function chooseFiles() {
   if (state.busy) return;
   const tool = activeTool();
-  if (tool.view) return;
+  if (tool.view) return viewHost(tool)?.open?.();
   const paths = await window.reprokit.selectFiles({ kind: expandKind(tool), title: `Choose files for ${tool.name}` });
   await addFiles(paths);
 }
@@ -1998,6 +2011,22 @@ window.reprokit.onMenuCommand((command) => {
   if (command === "choose-output") chooseOutput();
   if (command === "run-tool") runActiveTool();
   if (command === "clear") clearAll();
+  if (command.startsWith("md-")) {
+    if (state.activeTool !== "markdown") {
+      if (command !== "md-new" || state.busy) return;
+      switchTool("markdown");
+    }
+    window.MarkdownTool?.command(command.slice(3));
+  }
+});
+
+// ⌘⌫ clears the list, except in a text field, where it keeps deleting to the line start.
+document.addEventListener("keydown", (event) => {
+  if (!event.metaKey || event.key !== "Backspace" || event.altKey || event.shiftKey) return;
+  const target = event.target;
+  if (target?.closest?.("input, textarea, select, [contenteditable='true'], [contenteditable='']")) return;
+  event.preventDefault();
+  clearAll();
 });
 
 /* ---------- Boot ---------- */

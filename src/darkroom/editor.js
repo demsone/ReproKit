@@ -114,6 +114,7 @@ const ENHANCE_CONTEXT = {
 
 let sessionDir = "";
 let services = null;
+let servicesReady = Promise.resolve();
 let send = () => {};
 let runEffect = null;
 const photos = new Map();
@@ -435,6 +436,7 @@ function register(ipcMain, { app, dialog, shell, BrowserWindow, effect }) {
     logFile = path.join(app.getPath("userData"), "retouch.log");
   }
   const ready = services.load().catch((err) => console.error(`[darkroom] image services: ${err.message}`));
+  servicesReady = ready;
   runEffect = effect;
   send = (payload) => {
     for (const w of BrowserWindow.getAllWindows()) if (!w.isDestroyed()) w.webContents.send("darkroom-event", payload);
@@ -551,4 +553,21 @@ function register(ipcMain, { app, dialog, shell, BrowserWindow, effect }) {
   });
 }
 
-module.exports = { register, TOOLS, PRINT_SIZES };
+// Text writing for other tools (the Markdown writer in Dev): the same Venice and ChatGPT services as
+// Enhance prompt. Only text is sent.
+async function textWriters() {
+  await servicesReady;
+  return services.writers();
+}
+
+async function writeText({ service, model, system, user, reply, signal, label = "Write text" }) {
+  await servicesReady;
+  try {
+    return await services.enhance({ service: String(service || ""), model: String(model || ""), system, user, reply, signal });
+  } catch (err) {
+    if (err.code !== "CANCELLED") logFailure(`${label} · ${service}${model ? ` · ${model}` : ""}`, err);
+    throw err;
+  }
+}
+
+module.exports = { register, TOOLS, PRINT_SIZES, textWriters, writeText };
