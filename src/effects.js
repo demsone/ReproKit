@@ -172,11 +172,12 @@ async function photocopy(filePath, outputPath, options = {}) {
   const plane = XeroxCore.run(luma, width, height, options);
   const paper = COPY_PAPERS[options.paper] || COPY_PAPERS.white;
   const rgb = lumaToRgb(plane, width, height, paper, COPY_INK);
-  // Back up to the original size (capped), keeping the copier's hard pixels.
+  // Back up to the original size (capped). The 1-bit copier keeps its hard pixels; the
+  // toner print keeps its greys, so it scales smoothly.
   const scale = Math.min(Math.max(src.fullWidth, src.fullHeight), 6000) / Math.max(width, height);
   const outW = Math.max(width, Math.round(width * scale));
   const outH = Math.max(height, Math.round(height * scale));
-  let img = sharp(Buffer.from(rgb.buffer), { raw: { width, height, channels: 3 } }).resize(outW, outH, { kernel: "nearest" });
+  let img = sharp(Buffer.from(rgb.buffer), { raw: { width, height, channels: 3 } }).resize(outW, outH, { kernel: options.look === "toner" ? "lanczos3" : "nearest" });
   const skew = clamp(Number(options.skew) || 0, -6, 6);
   if (skew) {
     const buffer = await img.png().toBuffer();

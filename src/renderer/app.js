@@ -1600,7 +1600,7 @@ function stepCopyFile(delta) {
 const num = (id) => Number($(id).value);
 
 const EFFECT_OPTIONS = {
-  photocopy: () => ({ generations: num("#copyGenerations"), darkness: num("#copyDarkness"), contrast: num("#copyContrast"), grit: num("#copyGrit"), softness: num("#copySoftness"), resolution: $("#copyResolution").value, skew: num("#copySkew"), paper: $("#copyPaper").value, specks: $("#copySpecks").checked, streaks: $("#copyStreaks").checked, edges: $("#copyEdges").checked, seed: state.copy.seed }),
+  photocopy: () => ({ look: $("#copyLook").value, generations: num("#copyGenerations"), darkness: num("#copyDarkness"), contrast: num("#copyContrast"), grit: num("#copyGrit"), softness: num("#copySoftness"), resolution: $("#copyResolution").value, skew: num("#copySkew"), paper: $("#copyPaper").value, specks: $("#copySpecks").checked, streaks: $("#copyStreaks").checked, edges: $("#copyEdges").checked, folds: $("#copyFolds").checked, seed: state.copy.seed }),
   halftone: () => ({ mode: $("#htMode").value, shape: $("#htShape").value, cell: num("#htCell"), angle: num("#htAngle"), ink: $("#htInk").value, paper: $("#htPaper").value, format: $("#htFormat").value }),
   paper: () => ({ inks: [$("#inkOne").value, $("#inkTwo").value, $("#inkThree").value].filter((ink) => ink && ink !== "none"), screen: $("#paperScreen").value, paper: $("#paperStock").value, misregistration: num("#paperMisreg"), bleed: num("#paperBleed"), texture: num("#paperTexture"), grain: num("#paperGrain") }),
   dither: () => ({ algorithm: $("#ditherAlgorithm").value, palette: $("#ditherPalette").value, pixel: num("#ditherPixel"), dark: $("#ditherDark").value, light: $("#ditherLight").value }),
@@ -1921,6 +1921,12 @@ syncEffectControls();
 });
 
 // Photocopy Hell: every control repaints the live preview; nothing is written until export.
+// Toner print starts clean (one generation, the reference look) and you wear it down from there.
+$("#copyLook").addEventListener("change", (event) => {
+  const generations = $("#copyGenerations");
+  generations.value = event.target.value === "toner" ? 1 : 3;
+  generations.dispatchEvent(new Event("input", { bubbles: true }));
+});
 $('[data-settings="photocopy"]').addEventListener("input", () => state.activeTool === "photocopy" && state.files.length && scheduleCopyPreview());
 $('[data-settings="photocopy"]').addEventListener("change", () => state.activeTool === "photocopy" && state.files.length && scheduleCopyPreview());
 $("#copyPrev").addEventListener("click", () => stepCopyFile(-1));

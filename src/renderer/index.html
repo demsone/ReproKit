@@ -509,6 +509,10 @@
           <!-- Photocopy Hell -->
           <section class="settings" data-settings="photocopy">
             <div class="field">
+              <span class="label">Look</span>
+              <select id="copyLook" class="segmented"><option value="copier" selected>1-bit copier</option><option value="toner">Toner print</option></select>
+            </div>
+            <div class="field">
               <span class="label split">Generations <output id="copyGenerationsOut">3</output></span>
               <input id="copyGenerations" class="range" type="range" min="1" max="8" value="3" data-out="copyGenerationsOut" data-unit="" />
             </div>
@@ -544,10 +548,11 @@
               <label class="check"><input id="copySpecks" type="checkbox" checked /><span class="box"></span>Toner specks</label>
               <label class="check"><input id="copyStreaks" type="checkbox" checked /><span class="box"></span>Drum streaks</label>
               <label class="check"><input id="copyEdges" type="checkbox" /><span class="box"></span>Dark edges</label>
+              <label class="check"><input id="copyFolds" type="checkbox" /><span class="box"></span>Folds</label>
             </div>
             <div class="note">
               <strong>Photocopy Hell</strong>
-              <p>Edit on the preview; nothing is saved until you export. The export runs the same copier at full size, so it matches what you see. Each generation is another trip through the machine.</p>
+              <p>Edit on the preview; nothing is saved until you export. The export runs the same copier at full size, so it matches what you see. Each generation is another trip through the machine. 1-bit copier goes to pure black and white; Toner print keeps the greys, with grain, worm texture and blown highlights.</p>
             </div>
           </section>
 
