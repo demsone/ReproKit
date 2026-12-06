@@ -190,6 +190,60 @@
           </div>
         </section>
 
+        <!-- Markdown writer (Dev): wired by markdown.js -->
+        <section class="md-view" id="mdView" hidden>
+          <div class="md-bar">
+            <div class="md-doc">
+              <strong id="mdName">Untitled.md</strong>
+              <span class="md-state" id="mdState"></span>
+            </div>
+            <div class="md-actions">
+              <button class="btn quiet small" type="button" data-md="new" title="New document (⌘N)">New</button>
+              <button class="btn quiet small" type="button" data-md="open" title="Open a .md file (⌘O)">Open…</button>
+              <button class="btn quiet small" type="button" data-md="save" title="Save (⌘S)">Save</button>
+              <button class="btn quiet small" type="button" data-md="save-as" title="Save as (⇧⌘S)">Save as…</button>
+              <span class="md-sep"></span>
+              <button class="btn quiet small" type="button" data-md="copy" title="Copy the whole document as Markdown">Copy</button>
+              <button class="btn quiet small" type="button" data-md="copy-html" title="Copy as rich text, to paste into Mail, Notes, Docs or Slack">Copy rich</button>
+              <button class="btn quiet small" type="button" data-md="paste" title="Paste the clipboard at the cursor">Paste</button>
+            </div>
+          </div>
+          <div class="md-format" role="toolbar" aria-label="Format">
+            <button type="button" data-fmt="h1" title="Heading 1">H1</button>
+            <button type="button" data-fmt="h2" title="Heading 2">H2</button>
+            <button type="button" data-fmt="h3" title="Heading 3">H3</button>
+            <span class="md-sep"></span>
+            <button type="button" data-fmt="bold" title="Bold (⌘B)"><b>B</b></button>
+            <button type="button" data-fmt="italic" title="Italic (⌘I)"><i>I</i></button>
+            <button type="button" data-fmt="strike" title="Strikethrough"><s>S</s></button>
+            <button type="button" data-fmt="code" title="Inline code">`</button>
+            <button type="button" data-fmt="link" title="Link (⌘K)">Link</button>
+            <span class="md-sep"></span>
+            <button type="button" data-fmt="ul" title="Bulleted list">• List</button>
+            <button type="button" data-fmt="ol" title="Numbered list">1. List</button>
+            <button type="button" data-fmt="task" title="Task list">☐ Task</button>
+            <button type="button" data-fmt="quote" title="Quote">“ Quote</button>
+            <button type="button" data-fmt="fence" title="Code block">{ } Code</button>
+            <button type="button" data-fmt="table" title="Table">Table</button>
+            <button type="button" data-fmt="hr" title="Divider">—</button>
+            <span class="md-grow"></span>
+            <div class="segment-tabs md-mode" role="tablist" aria-label="View">
+              <button type="button" data-view="write">Write</button>
+              <button type="button" data-view="split">Split</button>
+              <button type="button" data-view="preview">Preview</button>
+            </div>
+          </div>
+          <div class="md-panes" id="mdPanes" data-view="split">
+            <textarea class="md-text" id="mdText" spellcheck="true" placeholder="Type, paste, drop a .md file here, or ask the AI writer on the right." aria-label="Markdown"></textarea>
+            <iframe class="md-preview" id="mdPreview" sandbox="" title="Preview"></iframe>
+          </div>
+          <div class="md-status" id="mdStatus"></div>
+        </section>
+
+        <!-- Glossary and Builder (from Style Foundry): drawn by stylefoundry.js -->
+        <section class="sf-view" id="sfView" hidden aria-live="off"></section>
+        <div class="sf-toast" id="sfToast" role="status" hidden></div>
+
         <!-- Results -->
         <section class="panel results-panel" id="resultsPanel">
           <header class="panel-head">
@@ -294,6 +348,26 @@
               <span class="label" id="edNoteLabel">Note</span>
               <textarea id="edNote" class="textarea" rows="3"></textarea>
             </label>
+            <div class="ed-enhance" id="edEnhanceField" hidden>
+              <div class="ed-enhance-row">
+                <span class="control select"><select id="edWriter" aria-label="Enhance with"></select></span>
+                <span class="control select"><select id="edWriterModel" aria-label="Enhance model"></select></span>
+              </div>
+              <div class="ed-actions">
+                <button class="btn quiet small" id="edEnhance" type="button">Enhance prompt</button>
+                <button class="link" id="edEnhanceUndo" type="button" hidden>Undo enhance</button>
+              </div>
+              <p class="ed-help" id="edEnhanceHelp"></p>
+            </div>
+            <div class="field" id="edRefsField" hidden>
+              <span class="label split">Images <span id="edRefsCount"></span></span>
+              <ol class="ed-refs" id="edRefs"></ol>
+              <div class="ed-actions">
+                <button class="btn quiet small" id="edRefsAdd" type="button">Add images…</button>
+                <button class="link" id="edRefsClear" type="button" hidden>Remove all</button>
+              </div>
+              <p class="ed-help" id="edRefsHelp"></p>
+            </div>
             <label class="field" id="edServiceField" hidden>
               <span class="label split">Service <span class="ed-balance" id="edBalance" hidden></span></span>
               <span class="control select"><select id="edService"></select></span>
@@ -322,14 +396,20 @@
               </div>
             </div>
 
-            <details class="ed-section ed-services">
+            <details class="ed-section ed-services" id="edServices">
               <summary class="label">Image services</summary>
               <p class="ed-help" id="edSvcSource"></p>
-              <div class="ed-actions">
-                <button class="btn quiet small" id="edImportDirector" type="button" hidden>Copy Director's settings</button>
-                <button class="btn quiet small" id="edImportMise" type="button" hidden>Copy MISE's settings</button>
-                <button class="btn quiet small" id="edRecheck" type="button">Check again</button>
+
+              <div class="field">
+                <span class="label">Copy settings from another app</span>
+                <div class="ed-actions">
+                  <button class="btn quiet small" id="edImportDirector" type="button">Copy Director's settings</button>
+                  <button class="btn quiet small" id="edImportMise" type="button">Copy MISE's settings</button>
+                  <button class="btn quiet small" id="edRecheck" type="button">Check again</button>
+                </div>
+                <p class="ed-help" id="edImportHelp">Copies the Venice key, the ChatGPT choice and any other services into ReproKit. Services you added here are kept. Director and MISE are only read, never changed.</p>
               </div>
+
               <div class="field">
                 <span class="label split">Venice <span id="edVeniceState"></span></span>
                 <div class="ed-key">
@@ -339,12 +419,38 @@
                 </div>
                 <label class="check"><input id="edSafeMode" type="checkbox" checked /><span class="box"></span>Safe mode</label>
               </div>
-              <label class="field">
-                <span class="label split">ChatGPT <span id="edCodexState"></span></span>
-                <span class="control select"><select id="edCodexModel"></select></span>
-              </label>
-              <p class="ed-help" id="edCustomList"></p>
-              <p class="ed-help">Keys stay on this Mac in ReproKit's data folder. Until you save one here, ReproKit uses Director's settings (or MISE's) if they are on this Mac.</p>
+
+              <div class="field">
+                <span class="label split">ChatGPT (Codex) <span id="edCodexState"></span></span>
+                <span class="control select"><select id="edCodexModel" aria-label="ChatGPT model"></select></span>
+                <div class="ed-key">
+                  <span class="control"><input id="edCodexPath" type="text" placeholder="Codex path (found by itself if empty)" autocomplete="off" spellcheck="false" /></span>
+                  <button class="btn quiet small" id="edCodexPathSave" type="button">Save</button>
+                </div>
+                <div class="ed-actions">
+                  <button class="btn quiet small" id="edCodexTest" type="button">Test ChatGPT</button>
+                  <button class="link" id="edLog" type="button">Show log</button>
+                </div>
+                <p class="ed-help" id="edCodexTestResult" role="status"></p>
+                <p class="ed-help">Uses your ChatGPT plan through Codex on this Mac: no API key. A test takes a few seconds and makes no picture.</p>
+              </div>
+
+              <div class="field">
+                <span class="label">Your own services</span>
+                <ul class="ed-custom" id="edCustom"></ul>
+                <div class="ed-custom-form" id="edCustomForm">
+                  <span class="control"><input id="edCustomName" type="text" placeholder="Name, e.g. OpenAI" autocomplete="off" /></span>
+                  <span class="control"><input id="edCustomUrl" type="url" placeholder="Base URL, e.g. https://api.openai.com/v1" autocomplete="off" spellcheck="false" /></span>
+                  <span class="control"><input id="edCustomKey" type="password" placeholder="API key (blank keeps the saved one)" autocomplete="off" /></span>
+                  <span class="control"><input id="edCustomModels" type="text" placeholder="Models, e.g. gpt-image-1, gpt-image-1-mini" autocomplete="off" spellcheck="false" /></span>
+                  <div class="ed-actions">
+                    <button class="btn quiet small" id="edCustomSave" type="button">Add service</button>
+                    <button class="link" id="edCustomCancel" type="button" hidden>Cancel</button>
+                  </div>
+                </div>
+                <p class="ed-help">Any service that speaks the OpenAI Images API (POST /images/edits). It is used for the fixes, Fix and Edit.</p>
+              </div>
+              <p class="ed-help">Keys stay on this Mac in ReproKit's data folder, readable by you only, and never reach this window: it only sees the last four characters. Until you save something here, ReproKit uses Director's settings (or MISE's) if they are on this Mac.</p>
             </details>
           </section>
 
@@ -902,6 +1008,56 @@
           </section>
 
 
+          <!-- Markdown writer -->
+          <section class="settings md-ticket" data-settings="markdown">
+            <div class="field">
+              <span class="label">AI writer</span>
+              <select id="mdMode" class="segmented">
+                <option value="document" selected>Document</option>
+                <option value="prompt">Agent prompt</option>
+                <option value="improve">Improve</option>
+              </select>
+              <p class="md-hint" id="mdModeHint"></p>
+            </div>
+            <label class="field">
+              <span class="label" id="mdBriefLabel">What should it write?</span>
+              <textarea class="md-brief" id="mdBrief" rows="6"></textarea>
+            </label>
+            <div class="field-row">
+              <label class="field"><span class="label">Service</span><span class="control select"><select id="mdService"><option value="">Loading…</option></select></span></label>
+              <label class="field"><span class="label">Model</span><span class="control select"><select id="mdModel"></select></span></label>
+            </div>
+            <div class="field">
+              <span class="label">Put the result</span>
+              <select id="mdPlace" class="segmented">
+                <option value="replace" selected>Replace all</option>
+                <option value="cursor">At cursor</option>
+                <option value="end">At end</option>
+              </select>
+            </div>
+            <div class="md-write-row">
+              <button class="btn accent block" id="mdWrite" type="button">Write it</button>
+              <button class="btn quiet" id="mdStop" type="button" hidden>Stop</button>
+            </div>
+            <p class="md-note" id="mdWriteNote" hidden></p>
+            <div class="field">
+              <span class="label">Start from</span>
+              <div class="md-chips" id="mdTemplates"></div>
+            </div>
+            <div class="field" id="mdRecentField" hidden>
+              <span class="label">Recent</span>
+              <div class="md-recent" id="mdRecent"></div>
+            </div>
+            <div class="note">
+              <strong>Your files</strong>
+              <p>Open only reads. Save writes to the file you opened, or asks for a name for a new one; Save as always asks. Nothing is lost if you switch tools or quit: the draft is kept. Only text goes to the AI writer.</p>
+            </div>
+          </section>
+
+          <!-- Glossary and Builder: filled by stylefoundry.js -->
+          <section class="settings sf-ticket" data-settings="glossary" id="sfTicketGlossary"></section>
+          <section class="settings sf-ticket" data-settings="builder" id="sfTicketBuilder"></section>
+
           <!-- Handoff pack -->
           <section class="settings" data-settings="handoff">
             <label class="field"><span class="label">Pack name</span><span class="control"><input id="packName" type="text" placeholder="Client-Handoff" /></span></label>
@@ -927,5 +1083,8 @@
     <script src="./xerox-core.js"></script>
     <script src="./darkroom.js"></script>
     <script src="./app.js"></script>
+    <script src="../vendor/marked.umd.js"></script>
+    <script src="./markdown.js"></script>
+    <script type="module" src="./stylefoundry.js"></script>
   </body>
 </html>

@@ -3,6 +3,7 @@ const fs = require("node:fs/promises");
 const fsSync = require("node:fs");
 const path = require("node:path");
 const { execFile } = require("node:child_process");
+const { pathToFileURL } = require("node:url");
 const sharp = require("sharp");
 const exifr = require("exifr");
 const fontkit = require("fontkit");
@@ -14,6 +15,7 @@ const { Worker } = require("node:worker_threads");
 const { EFFECTS, PHOTO_EXT, photoFormat, loadCopySource } = require("./effects");
 const devtools = require("./devtools");
 const darkroom = require("./darkroom/editor");
+const markdown = require("./markdown");
 
 const IMAGE_EXTENSIONS = new Set([".jpg", ".jpeg", ".png", ".gif", ".tif", ".tiff", ".bmp", ".avif", ".heic", ".heif", ".webp"]);
 const FONT_EXTENSIONS = new Set([".otf", ".ttf", ".woff", ".woff2"]);
@@ -170,7 +172,12 @@ function createMenu() {
         { label: "Choose output folder...", accelerator: "CmdOrCtrl+Shift+O", click: () => sendMenuCommand("choose-output") },
         { type: "separator" },
         { label: "Run current tool", accelerator: "CmdOrCtrl+Enter", click: () => sendMenuCommand("run-tool") },
-        { label: "Clear list", accelerator: "CmdOrCtrl+Backspace", click: () => sendMenuCommand("clear") },
+        // Not registered, so ⌘⌫ still deletes to the line start in text fields; the renderer clears the list outside them.
+        { label: "Clear list", accelerator: "CmdOrCtrl+Backspace", registerAccelerator: false, click: () => sendMenuCommand("clear") },
+        { type: "separator" },
+        { label: "New Markdown", accelerator: "CmdOrCtrl+N", click: () => sendMenuCommand("md-new") },
+        { label: "Save Markdown", accelerator: "CmdOrCtrl+S", click: () => sendMenuCommand("md-save") },
+        { label: "Save Markdown as...", accelerator: "CmdOrCtrl+Shift+S", click: () => sendMenuCommand("md-save-as") },
         { type: "separator" },
         process.platform === "darwin" ? { role: "close" } : { role: "quit" }
       ]
@@ -218,10 +225,17 @@ function createMenu() {
   Menu.setApplicationMenu(Menu.buildFromTemplate(template));
 }
 
-app.whenReady().then(() => {
+app.whenReady().then(async () => {
   app.setName("ReproKit");
   washer.init(app.getPath("userData"));
   loadTheme();
+  // Glossary and Builder (ported from Style Foundry) are ES modules; their IPC is ready before the window.
+  try {
+    const styleFoundry = await import(pathToFileURL(path.join(__dirname, "stylefoundry", "bridge.js")).href);
+    await styleFoundry.register(ipcMain, { app, dialog, shell });
+  } catch (error) {
+    console.error("Style Foundry tools could not start:", error);
+  }
   createMenu();
   createWindow();
   app.on("activate", () => {
@@ -1219,6 +1233,9 @@ ipcMain.handle("copy-source", async (_event, payload) => {
 
 // Darkroom Retouch editor (ported from Director): its own session, jobs and image services.
 darkroom.register(ipcMain, { app, dialog, shell, BrowserWindow, effect: (effect, filePath, outputPath, options) => runEffectJob({ effect, filePath, outputPath, options }) });
+
+// Dev › Markdown: open, save, copy/paste and an AI writer (ChatGPT or Venice, via the Darkroom services).
+markdown.register(ipcMain, { dialog, clipboard, BrowserWindow, writers: darkroom.textWriters, write: darkroom.writeText });
 
 // Dev tools: Icon maker and SVG cleaner.
 ipcMain.handle("make-icons", async (_event, payload) => {

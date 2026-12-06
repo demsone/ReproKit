@@ -9,7 +9,7 @@ const fsp = require("node:fs/promises");
 const path = require("node:path");
 const crypto = require("node:crypto");
 const sharp = require("sharp");
-const { ServiceError, Services, priceOf, CODEX_MODELS, effortFor } = require("./services");
+const { ServiceError, Services, priceOf, maxImagesOf, MAX_EDIT_IMAGES, CODEX_MODELS, effortFor } = require("./services");
 const img = require("./imaging");
 const focus = require("./refocus");
 
@@ -28,6 +28,7 @@ const TOOLS = {
   straighten: { label: "Straighten / Perspective", working: "Straightening", sameSize: true, suffix: "straightened" },
   restore: { label: "Restore Old Photo", working: "Restoring", sameSize: true, suffix: "restored" },
   fix: { label: "Fix", working: "Fixing", sameSize: true, suffix: "fixed" },
+  edit: { label: "Edit", working: "Editing", sameSize: true, suffix: "edited" },
   mask: { label: "Fix painted area", working: "Fixing the painted area", sameSize: true, suffix: "fixed-area" },
   upscale: { label: "Upscale", working: "Upscaling", sameSize: false },
   print: { label: "Print Ready", working: "Making it print ready", sameSize: false },
@@ -35,8 +36,11 @@ const TOOLS = {
 };
 const LOCAL = ["refocus", "dustbuster", "grain"];
 const PRESET_TOOLS = ["sharpen", "denoise", "dust", "spots", "fringe", "tones", "straighten", "restore"];
-const PROMPT_TOOLS = [...PRESET_TOOLS, "fix"];
-const VENICE_ONLY = ["mask", "upscale", "background"];
+const PROMPT_TOOLS = [...PRESET_TOOLS, "fix", "edit"];
+// ChatGPT can also repaint a painted area (the mask goes with the photo as image 2).
+const CODEX_TOOLS = [...PROMPT_TOOLS, "mask"];
+const VENICE_ONLY = ["upscale", "background"];
+const NEEDS_VENICE_OR_CHATGPT = ["mask"];
 
 const PRINT_SIZES = {
   "8x10": { label: "8×10 in", inches: 10 },
@@ -65,16 +69,52 @@ const PRESETS = {
   restore: "Restore this old photograph or scan of an old print. Repair cracks, tears, creases, stains, spots, scratches and missing corners; bring back the faded contrast and correct the colour shift of age (yellowing, magenta or cyan cast) so it looks as it did when it was new. Keep it a photograph of its time: keep its grain, softness and character, keep black and white as black and white, and do not colourise, modernise or invent faces or detail that is not there. Keep the people, their faces and expressions, the framing and the composition exactly as they are. One single photograph with the same aspect ratio."
 };
 const FIX_PROMPT = (note) => `This is a finished photograph. Make only this fix: ${note}\n\nKeep everything else exactly as it is: the framing and crop, composition, every subject and object, expressions, colours, tones, light, shadows, grain and mood. Do not add, remove, restyle or move anything that the fix does not need; do not beautify or invent detail. One single photograph with the same aspect ratio.`;
+// Edit: your prompt as it is. With more images, image 1 is the photo being edited.
+const EDIT_PROMPT = (note, count) => (count > 1
+  ? `Image 1 is the photograph to edit. ${count === 2 ? "Image 2 is a reference" : `Images 2 to ${count} are references`}: use ${count === 2 ? "it" : "them"} as the prompt says. Keep image 1's framing and aspect ratio. One single photograph, never a grid or collage.\n\n${note}`
+  : note);
 const MASK_PROMPT = (note) => `Image 2 is a mask. Change only the area that is white in image 2; keep everything else in image 1 exactly as it is, pixel for pixel. Blend the change seamlessly, matching the surrounding light, colour and grain. Fix: ${note}`;
 
 const text = (v, max = 400) => String(v ?? "").trim().slice(0, max);
 const newId = () => crypto.randomBytes(6).toString("hex");
 const now = () => new Date().toISOString();
 
+// Failures go to ~/Library/Logs/ReproKit/retouch.log (with Codex's own last lines), so a problem
+// that only happens on one Mac can be read afterwards. Keys are never written.
+let logFile = "";
+function logFailure(what, err) {
+  const line = `${now()} ${what} failed [${err.code || "FAILED"}] ${err.message || err}${err.detail ? `\n    ${String(err.detail).replace(/\n/g, "\n    ")}` : ""}\n`;
+  console.error(`[darkroom] ${line.trim()}`);
+  if (!logFile) return;
+  try {
+    fs.mkdirSync(path.dirname(logFile), { recursive: true });
+    if (fs.existsSync(logFile) && fs.statSync(logFile).size > 512 * 1024) fs.renameSync(logFile, `${logFile}.old`);
+    fs.appendFileSync(logFile, line);
+  } catch {
+    /* logging is best effort */
+  }
+}
+
+// Enhance prompt: what the writer is asked to do, by fix.
+const ENHANCE_SYSTEM = `You improve prompts for AI photo editing. The user writes what they want changed in a photograph; you rewrite it as one clear, specific instruction an image-edit model will follow well.
+Rules:
+- Keep the user's intent exactly. Do not add new changes, subjects, styles or objects they did not ask for.
+- Fix spelling and grammar, resolve vague words into concrete visual terms (what, where in the frame, how much), and keep it short: one to four sentences.
+- Say what must stay unchanged when it matters (faces, framing, colours, grain).
+- Write in English, in plain sentences. No lists, no headings, no quotes around it, no explanation.
+- Reply with the prompt only.`;
+const ENHANCE_CONTEXT = {
+  edit: (n) => (n > 1 ? `The edit model receives ${n} images: image 1 is the photograph being edited; images 2 to ${n} are references the prompt can refer to as "image 2", "image 3" and so on.` : "The edit model receives one image: the photograph being edited."),
+  fix: () => "This is a single fix to a finished photograph; everything else must stay as it is.",
+  mask: () => "The user painted over an area; only that area changes. Describe what to do in the painted area only.",
+  preset: (label) => `This is an extra note added to a "${label}" fix; keep it to what the note adds.`
+};
+
 // ------------------------------------------------------------ the session
 
 let sessionDir = "";
 let services = null;
+let servicesReady = Promise.resolve();
 let send = () => {};
 let runEffect = null;
 const photos = new Map();
@@ -143,9 +183,16 @@ function startJob(input) {
   if (!fs.existsSync(sourcePath)) throw new ServiceError("MISSING", `The ${source ? "version" : "original"} file is missing: ${source ? sourcePath : photo.path}`, 404);
   const note = text(input.note, 2000);
   if ((tool === "fix" || tool === "mask") && !note) throw new ServiceError("NO_NOTE", "Say what to fix first.", 400);
+  if (tool === "edit" && !note) throw new ServiceError("NO_PROMPT", "Write a prompt first.", 400);
+  const references = tool === "edit" ? (Array.isArray(input.references) ? input.references : []).map((r) => String(r)) : [];
+  if (references.length > MAX_EDIT_IMAGES - 1) throw new ServiceError("TOO_MANY_IMAGES", `At most ${MAX_EDIT_IMAGES} images: this photo and ${MAX_EDIT_IMAGES - 1} more. Remove some first.`, 400);
+  for (const r of references) {
+    if (!path.isAbsolute(r) || !img.EDITABLE.test(r) || !fs.existsSync(r)) throw new ServiceError("BAD_REFERENCE", `${path.basename(r)} is not an image Retouch can use (or it has moved).`, 400);
+  }
   if (tool === "mask" && !input.mask) throw new ServiceError("NO_MASK", "Paint over the area to fix first.", 400);
   const service = LOCAL.includes(tool) ? "local" : String(input.service || "");
   if (VENICE_ONLY.includes(tool) && service !== "venice") throw new ServiceError("NOT_SUPPORTED", `${TOOLS[tool].label} needs Venice.`, 400);
+  if (NEEDS_VENICE_OR_CHATGPT.includes(tool) && !["venice", "codex"].includes(service)) throw new ServiceError("NOT_SUPPORTED", `${TOOLS[tool].label} needs Venice or ChatGPT.`, 400);
   if (tool === "print" && !PRINT_SIZES[input.printSize]) throw new ServiceError("NO_SIZE", "Choose a print size.", 400);
   if (tool === "refocus" && !focus.refocusStatus().ready) throw new ServiceError("REFOCUS_NOT_SET_UP", "Refocus is not set up yet. Use Set up Refocus first.", 400);
   const scale = Number(input.scale) === 4 ? 4 : 2;
@@ -156,7 +203,7 @@ function startJob(input) {
   };
   jobs.set(job.id, job);
   for (const j of [...jobs.values()].filter((x) => x.status !== "running").slice(0, Math.max(0, jobs.size - 40))) jobs.delete(j.id);
-  execute(job, { ...input, tool, note, scale, sourcePath, parentId: source ? source.id : null, photo })
+  execute(job, { ...input, tool, note, scale, references, sourcePath, parentId: source ? source.id : null, photo })
     .then((v) => {
       job.status = "done";
       job.versionId = v.id;
@@ -164,7 +211,7 @@ function startJob(input) {
     .catch((err) => {
       job.status = job.abort.signal.aborted ? "cancelled" : "failed";
       job.error = { code: err.code || "FAILED", message: err.message || String(err) };
-      if (job.status === "failed") console.error(`[darkroom] ${job.label} failed: ${err.message}`);
+      if (job.status === "failed") logFailure(`${job.label} · ${job.service}${job.model ? ` · ${job.model}` : ""}`, err);
     })
     .finally(() => {
       job.finishedAt = now();
@@ -205,7 +252,18 @@ async function execute(job, input) {
   const stopped = () => {
     if (signal.aborted) throw new ServiceError("CANCELLED", "Stopped.", 499);
   };
-  const prompt = PRESETS[tool] ? (note ? `${PRESETS[tool]}\n\nAlso: ${note}` : PRESETS[tool]) : tool === "fix" ? FIX_PROMPT(note) : tool === "mask" ? MASK_PROMPT(note) : "";
+  const refCount = 1 + (input.references || []).length;
+  const prompt = PRESETS[tool] ? (note ? `${PRESETS[tool]}\n\nAlso: ${note}` : PRESETS[tool]) : tool === "fix" ? FIX_PROMPT(note) : tool === "mask" ? MASK_PROMPT(note) : tool === "edit" ? EDIT_PROMPT(note, refCount) : "";
+  // Reference images for Edit: copies (upright, sRGB JPEG) of the other pictures, never the files themselves.
+  const referenceCopies = async (longest) => {
+    const out = [];
+    for (const r of input.references || []) {
+      const c = await img.serviceCopy(r, longest);
+      temp.push(c);
+      out.push(c);
+    }
+    return out;
+  };
   let picture = null;
   let finished = null;
   let model = input.model || "";
@@ -256,10 +314,13 @@ async function execute(job, input) {
       } else {
         if (!model) throw new ServiceError("NO_MODEL", "Choose a Venice model.", 400);
         const models = await services.veniceModels("inpaint").catch(() => []);
-        costUsd = services.priceFor(models.find((m) => m.id === model), { tool: "edit" });
+        const chosen = models.find((m) => m.id === model);
+        costUsd = services.priceFor(chosen, { tool: "edit" });
+        const max = chosen ? maxImagesOf(chosen) : 3;
+        if (tool === "edit" && refCount > max) throw new ServiceError("TOO_MANY_IMAGES", `${chosen?.model_spec?.name || model} takes ${max === 1 ? "one image" : `up to ${max} images`}. Remove ${refCount - max}, or choose another model.`, 400);
         const src = await img.serviceCopy(sourcePath, 2048);
         temp.push(src);
-        const images = [src.bytes];
+        const images = [src.bytes, ...(tool === "edit" ? (await referenceCopies(1536)).map((c) => c.bytes) : [])];
         if (tool === "mask") {
           const painted = Buffer.from(String(input.mask).replace(/^data:image\/png;base64,/, ""), "base64");
           images.push(await sharp(painted).resize(src.width, src.height, { fit: "fill" }).flatten({ background: "#000" }).png().toBuffer());
@@ -270,12 +331,21 @@ async function execute(job, input) {
       model = CODEX_MODELS.some((m) => m.id === model) ? model : services.config.codex.model;
       const src = await img.serviceCopy(sourcePath, 2048);
       temp.push(src);
-      picture = (await services.codex().generate({ model, effort: effortFor(model), prompt, images: [src.file], signal })).images[0];
+      const files = [src.file];
+      if (tool === "edit") files.push(...(await referenceCopies(1536)).map((c) => c.file));
+      if (tool === "mask") {
+        const painted = Buffer.from(String(input.mask).replace(/^data:image\/png;base64,/, ""), "base64");
+        const maskFile = path.join(path.dirname(src.file), "mask.png");
+        await sharp(painted).resize(src.width, src.height, { fit: "fill" }).flatten({ background: "#000" }).png().toFile(maskFile);
+        files.push(maskFile);
+      }
+      picture = (await services.codex().generate({ model, effort: effortFor(model), prompt, images: files, signal })).images[0];
     } else if (job.service.startsWith("custom-")) {
       if (!model) throw new ServiceError("NO_MODEL", "Choose a model for this service.", 400);
       const src = await img.serviceCopy(sourcePath, 2048);
       temp.push(src);
-      picture = (await services.custom(job.service).edit({ model, images: [src.bytes], prompt, signal })).images[0];
+      const images = [src.bytes, ...(tool === "edit" ? (await referenceCopies(1536)).map((c) => c.bytes) : [])];
+      picture = (await services.custom(job.service).edit({ model, images, prompt, signal })).images[0];
     } else {
       throw new ServiceError("NO_SERVICE", "Choose an image service.", 400);
     }
@@ -302,6 +372,7 @@ async function execute(job, input) {
     await fsp.writeFile(out, finished.bytes);
     const version = {
       id: newId(), parentId: input.parentId, path: out, tool, scale: tool === "upscale" ? input.scale : null, service: job.service, model, note, prompt, costUsd,
+      references: (input.references || []).map((r) => path.basename(r)),
       serviceSize: finished.serviceSize || "", savedSize: finished.savedSize || img.sizeLabel(await img.pixelSize(out)), savedTo: null, createdAt: now(),
       view: await img.viewOf(out, path.join(dir, "views")), thumb: await img.thumbOf(out, path.join(dir, "views"))
     };
@@ -359,7 +430,13 @@ function register(ipcMain, { app, dialog, shell, BrowserWindow, effect }) {
   sessionDir = path.join(app.getPath("temp"), `reprokit-darkroom-${process.pid}`);
   focus.init(app.getPath("userData"));
   services = new Services(path.join(app.getPath("userData"), "providers.json"));
+  try {
+    logFile = path.join(app.getPath("logs"), "retouch.log");
+  } catch {
+    logFile = path.join(app.getPath("userData"), "retouch.log");
+  }
   const ready = services.load().catch((err) => console.error(`[darkroom] image services: ${err.message}`));
+  servicesReady = ready;
   runEffect = effect;
   send = (payload) => {
     for (const w of BrowserWindow.getAllWindows()) if (!w.isDestroyed()) w.webContents.send("darkroom-event", payload);
@@ -402,7 +479,46 @@ function register(ipcMain, { app, dialog, shell, BrowserWindow, effect }) {
   handle("darkroom-tools", async () => ({
     printSizes: Object.entries(PRINT_SIZES).map(([id, s]) => ({ id, label: s.label, pixels: Math.round(s.inches * PPI) }))
   }));
-  handle("darkroom-services", async () => services.list({ allTools: Object.keys(TOOLS).filter((t) => !LOCAL.includes(t)), promptTools: PROMPT_TOOLS }));
+  handle("darkroom-services", async () => services.list({ allTools: Object.keys(TOOLS).filter((t) => !LOCAL.includes(t)), promptTools: PROMPT_TOOLS, codexTools: CODEX_TOOLS }));
+  handle("darkroom-writers", async () => services.writers());
+  handle("darkroom-enhance-prompt", async ({ text: raw, tool, references = 0, service, model }) => {
+    const prompt = text(raw, 2000);
+    if (!prompt) throw new ServiceError("NO_PROMPT", "Write a prompt first, then enhance it.", 400);
+    const n = 1 + Math.max(0, Math.min(MAX_EDIT_IMAGES - 1, Number(references) || 0));
+    const context = tool === "edit" ? ENHANCE_CONTEXT.edit(n) : tool === "mask" ? ENHANCE_CONTEXT.mask() : tool === "fix" ? ENHANCE_CONTEXT.fix() : ENHANCE_CONTEXT.preset(TOOLS[tool]?.label || "photo");
+    try {
+      const out = await services.enhance({ service: String(service || ""), model: String(model || ""), system: ENHANCE_SYSTEM, user: `${context}\n\nThe user's prompt:\n${prompt}` });
+      const cleaned = out.text.replace(/^["'“”]+|["'“”]+$/g, "").replace(/^(enhanced |improved )?prompt:\s*/i, "").trim();
+      if (!cleaned) throw new ServiceError("NO_TEXT", "The service answered without a prompt. Try again.", 502);
+      return { text: cleaned.slice(0, 2000), model: out.model };
+    } catch (err) {
+      logFailure(`Enhance prompt · ${service}${model ? ` · ${model}` : ""}`, err);
+      throw err;
+    }
+  });
+  handle("darkroom-codex-test", async ({ model }) => {
+    try {
+      return await services.testCodex(model);
+    } catch (err) {
+      logFailure(`ChatGPT test${services.codexPath ? ` (${services.codexPath})` : ""}`, err);
+      throw err;
+    }
+  });
+  handle("darkroom-log", async () => {
+    if (!logFile || !fs.existsSync(logFile)) throw new ServiceError("NO_LOG", "Nothing has failed yet, so there is no log.", 404);
+    shell.showItemInFolder(logFile);
+    return { path: logFile };
+  });
+  // Up to five more pictures for Edit. Only their paths come back; they are read, never changed.
+  handle("darkroom-pick-references", async () => {
+    const win = BrowserWindow.getFocusedWindow() || BrowserWindow.getAllWindows()[0];
+    const res = await dialog.showOpenDialog(win, {
+      title: "Add images to edit with",
+      properties: ["openFile", "multiSelections"],
+      filters: [{ name: "Images", extensions: ["jpg", "jpeg", "png", "tif", "tiff", "webp", "heic", "heif", "avif", "dng", "nef", "cr2", "cr3", "arw", "raf", "orf", "rw2"] }]
+    });
+    return res.canceled ? [] : res.filePaths.filter((p) => img.EDITABLE.test(p)).slice(0, MAX_EDIT_IMAGES - 1);
+  });
   handle("darkroom-settings", async () => services.status());
   handle("darkroom-settings-update", async (patch) => services.update(patch));
   handle("darkroom-settings-import", async ({ from }) => services.importFrom(from));
@@ -437,4 +553,21 @@ function register(ipcMain, { app, dialog, shell, BrowserWindow, effect }) {
   });
 }
 
-module.exports = { register, TOOLS, PRINT_SIZES };
+// Text writing for other tools (the Markdown writer in Dev): the same Venice and ChatGPT services as
+// Enhance prompt. Only text is sent.
+async function textWriters() {
+  await servicesReady;
+  return services.writers();
+}
+
+async function writeText({ service, model, system, user, reply, signal, label = "Write text" }) {
+  await servicesReady;
+  try {
+    return await services.enhance({ service: String(service || ""), model: String(model || ""), system, user, reply, signal });
+  } catch (err) {
+    if (err.code !== "CANCELLED") logFailure(`${label} · ${service}${model ? ` · ${model}` : ""}`, err);
+    throw err;
+  }
+}
+
+module.exports = { register, TOOLS, PRINT_SIZES, textWriters, writeText };
