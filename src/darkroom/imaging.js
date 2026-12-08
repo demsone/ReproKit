@@ -94,14 +94,14 @@ function encode(pipeline, format) {
  * fit: 'match' (exactly the source's size: scaled to cover and cropped from the centre, never
  * stretched) | 'longest' (a set long side) | 'none'. dpi defaults to the source's.
  */
-async function finishPicture({ bytes, file, source, format, fit = "match", longest, dpi }) {
+async function finishPicture({ bytes, file, source, format, fit = "match", longest, dpi, scale = 1 }) {
   const dir = await fsp.mkdtemp(path.join(os.tmpdir(), "reprokit-finish-"));
   try {
     const got = await pixelSize(bytes || file);
     let pipe = sharp(bytes || file, OPEN).rotate();
     if (fit === "match") {
       const target = await pixelSize(source);
-      pipe = pipe.resize(target.width, target.height, { fit: "cover", position: "centre", kernel: "lanczos3" });
+      pipe = pipe.resize(Math.round(target.width * scale), Math.round(target.height * scale), { fit: "cover", position: "centre", kernel: "lanczos3" });
     } else if (fit === "longest") {
       pipe = pipe.resize(longest, longest, { fit: "inside", kernel: "lanczos3" });
     }

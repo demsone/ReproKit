@@ -45,10 +45,10 @@ const DR_TOOLS = [
   { id: "edit", group: "Your words", label: "Edit", button: "Edit…", model: true, refs: true,
     desc: "Edit the photo with one prompt, in your own words. Add up to five more images (six in all) to repaint it with them: image 1 is this photo, the others are references, e.g. a sky, a garment, a texture. Venice (any edit model) or ChatGPT. Saved at this photo's pixel size and format.",
     note: { label: "Prompt", placeholder: "e.g. replace the sky with the sky from image 2; make it dusk", required: true } },
-  { id: "upscale", group: "Size & output", label: "Upscale 2×", button: "Upscale 2×", scale: 2, desc: "AI upscale to twice the pixel size. Works from a 2048 px copy, so it suits small files. Uses Venice." },
-  { id: "upscale", group: "Size & output", label: "Upscale 4×", button: "Upscale 4×", scale: 4, desc: "AI upscale to four times the pixel size, from a 1024 px copy. Uses Venice." },
+  { id: "upscale", group: "Size & output", label: "Upscale 2×", button: "Upscale 2×", scale: 2, desc: "AI upscale to twice the pixel size. Venice's upscaler works from a 2048 px copy. ChatGPT redraws the detail (its picture is at most about 1.5K px) and ReproKit sizes it to exactly 2×: best for small photos, and faces can change slightly. Venice or ChatGPT." },
+  { id: "upscale", group: "Size & output", label: "Upscale 4×", button: "Upscale 4×", scale: 4, desc: "AI upscale to four times the pixel size. Venice works from a 1024 px copy. ChatGPT redraws the detail and ReproKit sizes it to exactly 4×: best for small photos. Venice or ChatGPT." },
   { id: "print", group: "Size & output", label: "Print Ready", button: "Print Ready",
-    desc: "The exact pixel size for a print at 300 ppi, with 300 ppi written into the file. Large photos are resized on this Mac (free); a small one is first enlarged with Venice's AI upscaler." },
+    desc: "The exact pixel size for a print at 300 ppi, with 300 ppi written into the file. Large photos are resized on this Mac (free); a small one is first enlarged with AI: Venice's upscaler, or ChatGPT when there is no Venice key." },
   { id: "background", group: "Size & output", label: "Remove Background", button: "Remove Background", desc: "Cuts the subject out onto a transparent background (PNG). Uses Venice." }
 ];
 const DR_GROUPS = [...new Set(DR_TOOLS.map((t) => t.group))];
@@ -205,8 +205,8 @@ function drUsable(tool = drTool()) {
 function drNotReady(tool = drTool()) {
   const all = (dr.services || []).filter((s) => s.error);
   if (tool.local || tool.id === "print") return [];
-  if (["upscale", "background"].includes(tool.id)) return all.filter((s) => s.kind === "venice");
-  if (tool.id === "mask") return all.filter((s) => s.kind === "venice" || s.kind === "codex");
+  if (tool.id === "background") return all.filter((s) => s.kind === "venice");
+  if (tool.id === "mask" || tool.id === "upscale") return all.filter((s) => s.kind === "venice" || s.kind === "codex");
   return all;
 }
 
@@ -814,7 +814,7 @@ function renderEditorTicket() {
   }
   $("#edServiceHelp").hidden = !(showService && dr.services && (!usable.length || notReady.length));
   $("#edServiceHelp").textContent = [
-    !usable.length ? `${["upscale", "background"].includes(tool.id) ? `${tool.label} uses Venice. ` : tool.id === "mask" ? "Paint & Fix uses Venice or ChatGPT. " : ""}No service is ready: set one up under Image services below.` : "",
+    !usable.length ? `${tool.id === "background" ? `${tool.label} uses Venice. ` : ["mask", "upscale"].includes(tool.id) ? `${tool.label} uses Venice or ChatGPT. ` : ""}No service is ready: set one up under Image services below.` : "",
     ...notReady.map((s) => `${s.name}: ${s.error}`)
   ].filter(Boolean).join(" ");
   $("#edServiceHelp").classList.toggle("ed-error", !usable.length);

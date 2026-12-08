@@ -38,9 +38,10 @@ const LOCAL = ["refocus", "dustbuster", "grain"];
 const PRESET_TOOLS = ["sharpen", "denoise", "dust", "spots", "fringe", "tones", "straighten", "restore"];
 const PROMPT_TOOLS = [...PRESET_TOOLS, "fix", "edit"];
 // ChatGPT can also repaint a painted area (the mask goes with the photo as image 2).
-const CODEX_TOOLS = [...PROMPT_TOOLS, "mask"];
-const VENICE_ONLY = ["upscale", "background"];
-const NEEDS_VENICE_OR_CHATGPT = ["mask"];
+// ChatGPT can also repaint a painted area and upscale (it redraws the detail; ReproKit then sizes it).
+const CODEX_TOOLS = [...PROMPT_TOOLS, "mask", "upscale"];
+const VENICE_ONLY = ["background"];
+const NEEDS_VENICE_OR_CHATGPT = ["mask", "upscale"];
 
 const PRINT_SIZES = {
   "8x10": { label: "8×10 in", inches: 10 },
@@ -73,6 +74,9 @@ const FIX_PROMPT = (note) => `This is a finished photograph. Make only this fix:
 const EDIT_PROMPT = (note, count) => (count > 1
   ? `Image 1 is the photograph to edit. ${count === 2 ? "Image 2 is a reference" : `Images 2 to ${count} are references`}: use ${count === 2 ? "it" : "them"} as the prompt says. Keep image 1's framing and aspect ratio. One single photograph, never a grid or collage.\n\n${note}`
   : note);
+// Upscale through ChatGPT: a faithful, sharper redraw of the same photograph. ChatGPT answers at
+// about 1.5K px at most, so ReproKit then resizes its picture to exactly 2× or 4× the source.
+const UPSCALE_PROMPT = "Upscale this photograph: redraw it at the highest resolution and fine detail you can, as a perfect super-resolution would. It must be the same photograph, pixel for pixel in content: the identical framing, crop and aspect ratio, every subject, face, eye, expression, object, text and pattern exactly as it is, the same colours, white balance, contrast, light and grain. Only make edges, textures and fine detail crisper and cleaner. Do not add, remove, restyle, beautify, smooth skin or invent anything. One single photograph.";
 const MASK_PROMPT = (note) => `Image 2 is a mask. Change only the area that is white in image 2; keep everything else in image 1 exactly as it is, pixel for pixel. Blend the change seamlessly, matching the surrounding light, colour and grain. Fix: ${note}`;
 
 const text = (v, max = 400) => String(v ?? "").trim().slice(0, max);
@@ -229,8 +233,19 @@ async function printReady(job, input, temp, signal) {
   const target = Math.round(size.inches * PPI);
   const src = await img.pixelSize(input.sourcePath);
   const longest = Math.max(src.width, src.height);
+  if (longest < target && longest < AI_UPSCALE_LIMIT && !services.config.venice.apiKey && services.codexPath) {
+    // No Venice key: ChatGPT redraws the detail, then the picture is sized for the print here.
+    job.service = "codex";
+    const s = await img.serviceCopy(input.sourcePath, 2048);
+    temp.push(s);
+    const model = services.config.codex.model;
+    const up = (await services.codex().generate({ model, effort: effortFor(model), prompt: UPSCALE_PROMPT, images: [s.file], signal })).images[0];
+    const sized = await img.finishPicture({ bytes: up.bytes, source: input.sourcePath, format: "png", fit: "match", scale: 2 });
+    const done = await img.finishPicture({ bytes: sized.bytes, source: input.sourcePath, format: input.photo.format, fit: "longest", longest: target, dpi: PPI });
+    return { ...done, serviceSize: sized.serviceSize, model: `${size.label} at ${PPI} ppi · ChatGPT upscale`, costUsd: null };
+  }
   if (longest < target && longest < AI_UPSCALE_LIMIT) {
-    if (!services.config.venice.apiKey) throw new ServiceError("NEEDS_VENICE", `This photo is ${longest} px on its long side; ${size.label} at ${PPI} ppi needs ${target} px. Enlarging it with AI needs Venice: add the key under Image services.`, 400);
+    if (!services.config.venice.apiKey) throw new ServiceError("NEEDS_VENICE", `This photo is ${longest} px on its long side; ${size.label} at ${PPI} ppi needs ${target} px. Enlarging it with AI needs Venice or ChatGPT: set one up under Image services.`, 400);
     job.service = "venice";
     const s = await img.serviceCopy(input.sourcePath, 2048);
     temp.push(s);
@@ -331,6 +346,7 @@ async function execute(job, input) {
       const src = await img.serviceCopy(sourcePath, 2048);
       temp.push(src);
       const files = [src.file];
+      if (tool === "upscale") model = `${model} · upscale ${input.scale}×`;
       if (tool === "edit") files.push(...(await referenceCopies(1536)).map((c) => c.file));
       if (tool === "mask") {
         const painted = Buffer.from(String(input.mask).replace(/^data:image\/png;base64,/, ""), "base64");
@@ -338,7 +354,8 @@ async function execute(job, input) {
         await sharp(painted).resize(src.width, src.height, { fit: "fill" }).flatten({ background: "#000" }).png().toFile(maskFile);
         files.push(maskFile);
       }
-      picture = (await services.codex().generate({ model, effort: effortFor(model), prompt, images: files, signal })).images[0];
+      const codexModel = model.split(" · ")[0];
+      picture = (await services.codex().generate({ model: codexModel, effort: effortFor(codexModel), prompt: tool === "upscale" ? UPSCALE_PROMPT : prompt, images: files, signal })).images[0];
     } else if (job.service.startsWith("custom-")) {
       if (!model) throw new ServiceError("NO_MODEL", "Choose a model for this service.", 400);
       const src = await img.serviceCopy(sourcePath, 2048);
@@ -358,7 +375,9 @@ async function execute(job, input) {
         const out = await sharp(picture.bytes).png().toBuffer({ resolveWithObject: true });
         finished = { bytes: out.data, ext: ".png", serviceSize: img.sizeLabel(out.info), savedSize: img.sizeLabel(out.info) };
       } else {
-        finished = await img.finishPicture({ bytes: picture.bytes, source: sourcePath, format: photo.format, fit: tool === "upscale" ? "none" : "match" });
+        // Venice's upscaler returns the new size itself; ChatGPT's picture is sized to exactly 2× or 4× here.
+        const sized = tool === "upscale" && job.service === "codex";
+        finished = await img.finishPicture({ bytes: picture.bytes, source: sourcePath, format: photo.format, fit: tool === "upscale" && !sized ? "none" : "match", scale: sized ? input.scale : 1 });
       }
     }
     stopped();
