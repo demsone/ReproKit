@@ -319,6 +319,18 @@
               <span class="control select"><select id="edModel"></select></span>
             </label>
             <p class="ed-help" id="edServiceHelp" hidden></p>
+            <div id="edUpscaleFields" hidden>
+              <div class="field">
+                <span class="label split">Keep texture <output id="edUpGrainOut">25%</output></span>
+                <input id="edUpGrain" class="range" type="range" min="0" max="100" step="5" value="25" data-out="edUpGrainOut" data-unit="%" />
+                <p class="ed-help">Real-ESRGAN cleans grain and noise away and draws crisp new detail. Keep texture blends back a plain enlargement, so film grain and skin keep some of their character.</p>
+              </div>
+            </div>
+            <div class="field" id="edUpscaleSetup" hidden>
+              <p class="ed-help" id="edUpscaleText"></p>
+              <p class="ed-error" id="edUpscaleError" role="alert" hidden></p>
+              <button class="btn quiet small" id="edUpscaleButton" type="button">Set up free upscaling</button>
+            </div>
             <p class="ed-help" id="edWorksOn"></p>
             <p class="ed-error" id="edNotice" role="status" hidden></p>
 

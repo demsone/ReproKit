@@ -71,6 +71,30 @@ function findUv() {
   return [path.join(home, ".local/bin/uv"), "/opt/homebrew/bin/uv", "/usr/local/bin/uv", path.join(home, ".cargo/bin/uv")].find((p) => fs.existsSync(p)) || null;
 }
 
+/** The Python with PyTorch that Refocus uses (ReproKit's own, else Director's), or null. Upscale shares it. */
+function pythonPath() {
+  for (const dir of [ownDir, DIRECTOR_DIR]) {
+    const p = path.join(dir, "venv", "bin", "python");
+    if (dir && fs.existsSync(p)) return p;
+  }
+  return null;
+}
+
+/** Makes ReproKit's own Python with PyTorch if there is none yet (shared by Refocus and Upscale). */
+async function ensurePython(onStep = () => {}) {
+  const existing = pythonPath();
+  if (existing) return existing;
+  const python = path.join(ownDir, "venv", "bin", "python");
+  await fsp.mkdir(ownDir, { recursive: true });
+  const uv = findUv();
+  if (!uv) throw new Error("The local AI tools need uv to set up Python. Install it (brew install uv) and try again.");
+  onStep("Setting up Python");
+  await run(uv, ["venv", "-p", "3.13", path.join(ownDir, "venv")], { timeout: 600000 });
+  onStep("Installing PyTorch (about 400 MB)");
+  await run(uv, ["pip", "install", "-p", python, TORCH], { timeout: 1800000, maxBuffer: 1 << 24 });
+  return python;
+}
+
 /** Sets up Refocus once in ReproKit's data folder: a Python environment with PyTorch, and the model. */
 function startRefocusSetup(onChange = () => {}) {
   if (setup.running || refocusStatus().ready) return refocusStatus();
@@ -156,4 +180,4 @@ async function refocus({ source, format, strength = 1, blur = "normal", signal, 
   }
 }
 
-module.exports = { init, refocus, refocusStatus, startRefocusSetup, BLUR_SIZES };
+module.exports = { init, refocus, refocusStatus, startRefocusSetup, BLUR_SIZES, pythonPath, ensurePython };

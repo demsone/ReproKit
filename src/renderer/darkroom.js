@@ -45,10 +45,10 @@ const DR_TOOLS = [
   { id: "edit", group: "Your words", label: "Edit", button: "Edit…", model: true, refs: true,
     desc: "Edit the photo with one prompt, in your own words. Add up to five more images (six in all) to repaint it with them: image 1 is this photo, the others are references, e.g. a sky, a garment, a texture. Venice (any edit model) or ChatGPT. Saved at this photo's pixel size and format.",
     note: { label: "Prompt", placeholder: "e.g. replace the sky with the sky from image 2; make it dusk", required: true } },
-  { id: "upscale", group: "Size & output", label: "Upscale 2×", button: "Upscale 2×", scale: 2, desc: "AI upscale to twice the pixel size. Venice's upscaler works from a 2048 px copy. ChatGPT redraws the detail (its picture is at most about 1.5K px) and ReproKit sizes it to exactly 2×: best for small photos, and faces can change slightly. Venice or ChatGPT." },
-  { id: "upscale", group: "Size & output", label: "Upscale 4×", button: "Upscale 4×", scale: 4, desc: "AI upscale to four times the pixel size. Venice works from a 1024 px copy. ChatGPT redraws the detail and ReproKit sizes it to exactly 4×: best for small photos. Venice or ChatGPT." },
+  { id: "upscale", group: "Size & output", label: "Upscale 2×", button: "Upscale 2×", scale: 2, desc: "AI upscale to twice the pixel size. This Mac (free): Real-ESRGAN at full resolution, a few minutes for a large photo; like any AI upscaler it invents some fine texture. Venice works from a 2048 px copy, so it suits small files." },
+  { id: "upscale", group: "Size & output", label: "Upscale 4×", button: "Upscale 4×", scale: 4, desc: "AI upscale to four times the pixel size. This Mac (free): Real-ESRGAN at full resolution, for photos up to 4096 px on the long side (the result can be at most 16384 px). Venice works from a 1024 px copy." },
   { id: "print", group: "Size & output", label: "Print Ready", button: "Print Ready",
-    desc: "The exact pixel size for a print at 300 ppi, with 300 ppi written into the file. Large photos are resized on this Mac (free); a small one is first enlarged with AI: Venice's upscaler, or ChatGPT when there is no Venice key." },
+    desc: "The exact pixel size for a print at 300 ppi, with 300 ppi written into the file. Large photos are resized on this Mac (free); a small one is first enlarged 2× with AI: free on this Mac once Upscale is set up, otherwise with Venice." },
   { id: "background", group: "Size & output", label: "Remove Background", button: "Remove Background", desc: "Cuts the subject out onto a transparent background (PNG). Uses Venice." }
 ];
 const DR_GROUPS = [...new Set(DR_TOOLS.map((t) => t.group))];
@@ -125,6 +125,7 @@ async function drLoadOnce() {
   const [settings, refocus, tools] = await Promise.all([drCall("settings").catch(() => null), drCall("refocus").catch(() => null), drCall("tools").catch(() => ({ printSizes: [] }))]);
   dr.settings = settings;
   dr.refocus = refocus;
+  dr.upscale = await drCall("upscale").catch(() => null);
   dr.printSizes = tools.printSizes;
   drLoadServices();
 }
@@ -206,7 +207,8 @@ function drNotReady(tool = drTool()) {
   const all = (dr.services || []).filter((s) => s.error);
   if (tool.local || tool.id === "print") return [];
   if (tool.id === "background") return all.filter((s) => s.kind === "venice");
-  if (tool.id === "mask" || tool.id === "upscale") return all.filter((s) => s.kind === "venice" || s.kind === "codex");
+  if (tool.id === "upscale") return all.filter((s) => s.kind === "venice");
+  if (tool.id === "mask") return all.filter((s) => s.kind === "venice" || s.kind === "codex");
   return all;
 }
 
@@ -231,6 +233,7 @@ function drPrice(tool = drTool()) {
   const { svc, model } = drChosen(tool);
   if (!svc) return "";
   if (svc.kind === "codex") return "ChatGPT plan";
+  if (svc.kind === "mac") return "free";
   if (tool.id === "upscale") return drFormatUsd(svc.upscalePrice?.[tool.scale || 2] ?? null);
   if (tool.id === "background") return "";
   if (model?.included) return "included";
@@ -258,6 +261,7 @@ window.reprokit.onDarkroomEvent((event) => {
     }
   }
   if (event.type === "refocus") dr.refocus = event.status;
+  if (event.type === "upscale") dr.upscale = event.status;
   if (state.activeTool === "editor") render();
 });
 
@@ -739,6 +743,21 @@ function renderEditorTicket() {
     $("#edRefocusButton").hidden = rf.setup.running || !rf.supported;
   }
   if (tool.id === "refocus" && refocusReady) $("#edRefocusFrom").textContent = rf.from === "Director" ? "Using Director's Refocus setup." : "";
+  // Free upscaler on this Mac
+  const upSvc = tool.id === "upscale" ? drChosen(tool).svc : null;
+  const us = dr.upscale;
+  const upLocal = upSvc?.kind === "mac";
+  const upReady = Boolean(us?.ready?.[tool.scale || 2]);
+  $("#edUpscaleFields").hidden = !(upLocal && upReady);
+  $("#edUpscaleSetup").hidden = !(upLocal && us && !upReady);
+  if (upLocal && us && !upReady) {
+    $("#edUpscaleText").textContent = us.setup.running
+      ? `Setting up free upscaling: ${us.setup.step}…`
+      : `The free ${tool.scale || 2}× upscaler needs a one-time setup: the Real-ESRGAN model (${us.downloadMb} MB, from its authors' GitHub)${us.python ? "" : " and PyTorch (about 400 MB)"}. ${us.python ? "It uses the Python that Refocus already set up. " : ""}After that it works offline.`;
+    $("#edUpscaleError").hidden = !us.setup.error;
+    $("#edUpscaleError").textContent = us.setup.error || "";
+    $("#edUpscaleButton").hidden = us.setup.running;
+  }
   $("#edDustFields").hidden = tool.id !== "dustbuster";
   $("#edGrainFields").hidden = tool.id !== "grain";
   $("#edMaskFields").hidden = tool.id !== "mask";
@@ -814,7 +833,7 @@ function renderEditorTicket() {
   }
   $("#edServiceHelp").hidden = !(showService && dr.services && (!usable.length || notReady.length));
   $("#edServiceHelp").textContent = [
-    !usable.length ? `${tool.id === "background" ? `${tool.label} uses Venice. ` : ["mask", "upscale"].includes(tool.id) ? `${tool.label} uses Venice or ChatGPT. ` : ""}No service is ready: set one up under Image services below.` : "",
+    !usable.length ? `${tool.id === "background" ? `${tool.label} uses Venice. ` : tool.id === "mask" ? `${tool.label} uses Venice or ChatGPT. ` : ""}No service is ready: set one up under Image services below.` : "",
     ...notReady.map((s) => `${s.name}: ${s.error}`)
   ].filter(Boolean).join(" ");
   $("#edServiceHelp").classList.toggle("ed-error", !usable.length);
@@ -897,7 +916,7 @@ function drFootState() {
   const tool = drTool();
   const price = drPrice(tool);
   const { svc } = drChosen(tool);
-  const blocked = !photo || photo.missing || (!svc && !tool.local && tool.id !== "print") || (tool.id === "refocus" && !dr.refocus?.ready);
+  const blocked = !photo || photo.missing || (!svc && !tool.local && tool.id !== "print") || (tool.id === "refocus" && !dr.refocus?.ready) || (tool.id === "upscale" && svc?.kind === "mac" && !dr.upscale?.ready?.[tool.scale || 2]);
   const cur = drCurrent(photo);
   const running = drRunning(photo).length;
   return {
@@ -951,6 +970,7 @@ async function drRun() {
     mask,
     references: tool.refs ? drRefs(photo) : undefined,
     printSize: tool.id === "print" ? $("#edPrintSize").value : undefined,
+    grain: tool.id === "upscale" ? Number($("#edUpGrain").value) / 100 : undefined,
     blur: tool.id === "refocus" ? $("#edBlur").value : undefined,
     strength: tool.id === "refocus" ? Number($("#edStrength").value) / 100 : undefined,
     options:
@@ -1134,6 +1154,14 @@ function drBindTicket() {
     dr.strokes = [];
     drSyncMaskCanvas();
     renderTicket();
+  });
+  $("#edUpscaleButton").addEventListener("click", async () => {
+    try {
+      dr.upscale = await drCall("upscale-setup", { scale: drTool().scale || 2 });
+    } catch (error) {
+      dr.notice = error.message;
+    }
+    render();
   });
   $("#edRefocusButton").addEventListener("click", async () => {
     try {

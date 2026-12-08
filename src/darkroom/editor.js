@@ -12,6 +12,7 @@ const sharp = require("sharp");
 const { ServiceError, Services, priceOf, maxImagesOf, MAX_EDIT_IMAGES, CODEX_MODELS, effortFor } = require("./services");
 const img = require("./imaging");
 const focus = require("./refocus");
+const ups = require("./upscale");
 
 // ------------------------------------------------------------ the fixes (as in Director)
 
@@ -38,10 +39,12 @@ const LOCAL = ["refocus", "dustbuster", "grain"];
 const PRESET_TOOLS = ["sharpen", "denoise", "dust", "spots", "fringe", "tones", "straighten", "restore"];
 const PROMPT_TOOLS = [...PRESET_TOOLS, "fix", "edit"];
 // ChatGPT can also repaint a painted area (the mask goes with the photo as image 2).
-// ChatGPT can also repaint a painted area and upscale (it redraws the detail; ReproKit then sizes it).
-const CODEX_TOOLS = [...PROMPT_TOOLS, "mask", "upscale"];
+// ChatGPT can also repaint a painted area. Upscale runs free on this Mac (Real-ESRGAN) or with Venice:
+// ChatGPT answers at about 1.5K px, so it cannot really enlarge a photo.
+const CODEX_TOOLS = [...PROMPT_TOOLS, "mask"];
 const VENICE_ONLY = ["background"];
-const NEEDS_VENICE_OR_CHATGPT = ["mask", "upscale"];
+const NEEDS_VENICE_OR_CHATGPT = ["mask"];
+const MAC = "mac"; // the free local upscaler, offered as a service for Upscale
 
 const PRINT_SIZES = {
   "8x10": { label: "8×10 in", inches: 10 },
@@ -74,9 +77,6 @@ const FIX_PROMPT = (note) => `This is a finished photograph. Make only this fix:
 const EDIT_PROMPT = (note, count) => (count > 1
   ? `Image 1 is the photograph to edit. ${count === 2 ? "Image 2 is a reference" : `Images 2 to ${count} are references`}: use ${count === 2 ? "it" : "them"} as the prompt says. Keep image 1's framing and aspect ratio. One single photograph, never a grid or collage.\n\n${note}`
   : note);
-// Upscale through ChatGPT: a faithful, sharper redraw of the same photograph. ChatGPT answers at
-// about 1.5K px at most, so ReproKit then resizes its picture to exactly 2× or 4× the source.
-const UPSCALE_PROMPT = "Upscale this photograph: redraw it at the highest resolution and fine detail you can, as a perfect super-resolution would. It must be the same photograph, pixel for pixel in content: the identical framing, crop and aspect ratio, every subject, face, eye, expression, object, text and pattern exactly as it is, the same colours, white balance, contrast, light and grain. Only make edges, textures and fine detail crisper and cleaner. Do not add, remove, restyle, beautify, smooth skin or invent anything. One single photograph.";
 const MASK_PROMPT = (note) => `Image 2 is a mask. Change only the area that is white in image 2; keep everything else in image 1 exactly as it is, pixel for pixel. Blend the change seamlessly, matching the surrounding light, colour and grain. Fix: ${note}`;
 
 const text = (v, max = 400) => String(v ?? "").trim().slice(0, max);
@@ -196,6 +196,8 @@ function startJob(input) {
   const service = LOCAL.includes(tool) ? "local" : String(input.service || "");
   if (VENICE_ONLY.includes(tool) && service !== "venice") throw new ServiceError("NOT_SUPPORTED", `${TOOLS[tool].label} needs Venice.`, 400);
   if (NEEDS_VENICE_OR_CHATGPT.includes(tool) && !["venice", "codex"].includes(service)) throw new ServiceError("NOT_SUPPORTED", `${TOOLS[tool].label} needs Venice or ChatGPT.`, 400);
+  if (tool === "upscale" && ![MAC, "venice"].includes(service)) throw new ServiceError("NOT_SUPPORTED", "Upscale runs on this Mac (free) or with Venice.", 400);
+  if (tool === "upscale" && service === MAC && !ups.upscaleStatus().ready[Number(input.scale) === 4 ? 4 : 2]) throw new ServiceError("UPSCALE_NOT_SET_UP", "The free upscaler is not set up yet. Use Set up free upscaling first.", 400);
   if (tool === "print" && !PRINT_SIZES[input.printSize]) throw new ServiceError("NO_SIZE", "Choose a print size.", 400);
   if (tool === "refocus" && !focus.refocusStatus().ready) throw new ServiceError("REFOCUS_NOT_SET_UP", "Refocus is not set up yet. Use Set up Refocus first.", 400);
   const scale = Number(input.scale) === 4 ? 4 : 2;
@@ -233,19 +235,19 @@ async function printReady(job, input, temp, signal) {
   const target = Math.round(size.inches * PPI);
   const src = await img.pixelSize(input.sourcePath);
   const longest = Math.max(src.width, src.height);
-  if (longest < target && longest < AI_UPSCALE_LIMIT && !services.config.venice.apiKey && services.codexPath) {
-    // No Venice key: ChatGPT redraws the detail, then the picture is sized for the print here.
-    job.service = "codex";
-    const s = await img.serviceCopy(input.sourcePath, 2048);
-    temp.push(s);
-    const model = services.config.codex.model;
-    const up = (await services.codex().generate({ model, effort: effortFor(model), prompt: UPSCALE_PROMPT, images: [s.file], signal })).images[0];
-    const sized = await img.finishPicture({ bytes: up.bytes, source: input.sourcePath, format: "png", fit: "match", scale: 2 });
-    const done = await img.finishPicture({ bytes: sized.bytes, source: input.sourcePath, format: input.photo.format, fit: "longest", longest: target, dpi: PPI });
-    return { ...done, serviceSize: sized.serviceSize, model: `${size.label} at ${PPI} ppi · ChatGPT upscale`, costUsd: null };
+  if (longest < target && longest < AI_UPSCALE_LIMIT && ups.upscaleStatus().ready[2]) {
+    // The free upscaler on this Mac enlarges it 2× at full resolution, then it is sized for the print.
+    job.service = MAC;
+    const dir = await fsp.mkdtemp(path.join(require("node:os").tmpdir(), "reprokit-print-"));
+    temp.push({ cleanup: () => fsp.rm(dir, { recursive: true, force: true }) });
+    const big = await ups.upscale({ source: input.sourcePath, format: "tiff16", scale: 2, grain: 0.25, signal });
+    const bigFile = path.join(dir, "up.tif");
+    await fsp.writeFile(bigFile, big.bytes);
+    const done = await img.finishPicture({ file: bigFile, source: input.sourcePath, format: input.photo.format, fit: "longest", longest: target, dpi: PPI });
+    return { ...done, model: `${size.label} at ${PPI} ppi · upscaled 2× on this Mac`, costUsd: null };
   }
   if (longest < target && longest < AI_UPSCALE_LIMIT) {
-    if (!services.config.venice.apiKey) throw new ServiceError("NEEDS_VENICE", `This photo is ${longest} px on its long side; ${size.label} at ${PPI} ppi needs ${target} px. Enlarging it with AI needs Venice or ChatGPT: set one up under Image services.`, 400);
+    if (!services.config.venice.apiKey) throw new ServiceError("NEEDS_UPSCALER", `This photo is ${longest} px on its long side; ${size.label} at ${PPI} ppi needs ${target} px. Enlarging it needs the free upscaler (choose Upscale 2× and set it up once) or a Venice key.`, 400);
     job.service = "venice";
     const s = await img.serviceCopy(input.sourcePath, 2048);
     temp.push(s);
@@ -307,6 +309,19 @@ async function execute(job, input) {
       model = r.note || "";
       finished = { bytes: await fsp.readFile(out), ext: img.EXT[photo.format], serviceSize: "", savedSize: img.sizeLabel({ width: r.width, height: r.height }) };
       await fsp.rm(out, { force: true });
+    } else if (tool === "upscale" && job.service === MAC) {
+      const base = job.label;
+      const r = await ups.upscale({
+        source: sourcePath, format: photo.format, scale: input.scale, grain: input.grain, signal,
+        onProgress: (f) => {
+          job.label = `${base} (${Math.round(f * 100)}%)`;
+          emitJob(job);
+        }
+      });
+      job.label = base;
+      const g = Math.round((Number(input.grain) || 0) * 100);
+      model = `Real-ESRGAN ${input.scale}× on this Mac${g ? ` · texture ${g}%` : ""}`;
+      finished = { bytes: r.bytes, ext: r.ext, serviceSize: "", savedSize: r.savedSize };
     } else if (tool === "print") {
       finished = await printReady(job, input, temp, signal);
       ({ model, costUsd } = finished);
@@ -346,7 +361,6 @@ async function execute(job, input) {
       const src = await img.serviceCopy(sourcePath, 2048);
       temp.push(src);
       const files = [src.file];
-      if (tool === "upscale") model = `${model} · upscale ${input.scale}×`;
       if (tool === "edit") files.push(...(await referenceCopies(1536)).map((c) => c.file));
       if (tool === "mask") {
         const painted = Buffer.from(String(input.mask).replace(/^data:image\/png;base64,/, ""), "base64");
@@ -354,8 +368,7 @@ async function execute(job, input) {
         await sharp(painted).resize(src.width, src.height, { fit: "fill" }).flatten({ background: "#000" }).png().toFile(maskFile);
         files.push(maskFile);
       }
-      const codexModel = model.split(" · ")[0];
-      picture = (await services.codex().generate({ model: codexModel, effort: effortFor(codexModel), prompt: tool === "upscale" ? UPSCALE_PROMPT : prompt, images: files, signal })).images[0];
+      picture = (await services.codex().generate({ model, effort: effortFor(model), prompt, images: files, signal })).images[0];
     } else if (job.service.startsWith("custom-")) {
       if (!model) throw new ServiceError("NO_MODEL", "Choose a model for this service.", 400);
       const src = await img.serviceCopy(sourcePath, 2048);
@@ -375,9 +388,7 @@ async function execute(job, input) {
         const out = await sharp(picture.bytes).png().toBuffer({ resolveWithObject: true });
         finished = { bytes: out.data, ext: ".png", serviceSize: img.sizeLabel(out.info), savedSize: img.sizeLabel(out.info) };
       } else {
-        // Venice's upscaler returns the new size itself; ChatGPT's picture is sized to exactly 2× or 4× here.
-        const sized = tool === "upscale" && job.service === "codex";
-        finished = await img.finishPicture({ bytes: picture.bytes, source: sourcePath, format: photo.format, fit: tool === "upscale" && !sized ? "none" : "match", scale: sized ? input.scale : 1 });
+        finished = await img.finishPicture({ bytes: picture.bytes, source: sourcePath, format: photo.format, fit: tool === "upscale" ? "none" : "match" });
       }
     }
     stopped();
@@ -447,6 +458,7 @@ function deleteVersion(versionId) {
 function register(ipcMain, { app, dialog, shell, BrowserWindow, effect }) {
   sessionDir = path.join(app.getPath("temp"), `reprokit-darkroom-${process.pid}`);
   focus.init(app.getPath("userData"));
+  ups.init(app.getPath("userData"));
   services = new Services(path.join(app.getPath("userData"), "providers.json"));
   try {
     logFile = path.join(app.getPath("logs"), "retouch.log");
@@ -496,7 +508,15 @@ function register(ipcMain, { app, dialog, shell, BrowserWindow, effect }) {
   handle("darkroom-tools", async () => ({
     printSizes: Object.entries(PRINT_SIZES).map(([id, s]) => ({ id, label: s.label, pixels: Math.round(s.inches * PPI) }))
   }));
-  handle("darkroom-services", async () => services.list({ allTools: Object.keys(TOOLS).filter((t) => !LOCAL.includes(t)), promptTools: PROMPT_TOOLS, codexTools: CODEX_TOOLS }));
+  handle("darkroom-services", async () => {
+    const list = await services.list({ allTools: Object.keys(TOOLS).filter((t) => !LOCAL.includes(t)), promptTools: PROMPT_TOOLS, codexTools: CODEX_TOOLS });
+    const st = ups.upscaleStatus();
+    // The free upscaler is always listed for Upscale on a Mac; the ticket offers its one-time setup.
+    if (st.supported) list.unshift({ id: MAC, name: "This Mac (free)", kind: "mac", tools: ["upscale"], models: [], error: null });
+    return list;
+  });
+  handle("darkroom-upscale", async () => ups.upscaleStatus());
+  handle("darkroom-upscale-setup", async ({ scale }) => ups.startUpscaleSetup(scale, () => send({ type: "upscale", status: ups.upscaleStatus() })));
   handle("darkroom-writers", async () => services.writers());
   handle("darkroom-enhance-prompt", async ({ text: raw, tool, references = 0, service, model }) => {
     const prompt = text(raw, 2000);

@@ -52,7 +52,8 @@
       "node_modules/sharp/**/*",
       "node_modules/@img/**/*",
       "design/frames/**/*",
-      "src/darkroom/refocus.py"
+      "src/darkroom/refocus.py",
+      "src/darkroom/upscale.py"
     ],
     "mac": {
       "category": "public.app-category.graphics-design",
